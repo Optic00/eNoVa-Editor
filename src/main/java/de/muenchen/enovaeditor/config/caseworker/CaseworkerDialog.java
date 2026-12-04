@@ -504,7 +504,7 @@ public final class CaseworkerDialog {
             throw new AppException(
                     "Das Benutzerverzeichnis konnte nicht ermittelt werden. "
                             + "Die Kontaktdaten können daher nicht gespeichert werden.",
-                    List.of(new ErrorDetail("Umgebungsvariable", "APPDATA"))
+                    List.of()
             );
         }
 

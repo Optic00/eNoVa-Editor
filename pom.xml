@@ -69,8 +69,7 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.13.0</version>
                 <configuration>
-                    <source>${java.version}</source>
-                    <target>${java.version}</target>
+                    <release>${java.version}</release>
                 </configuration>
             </plugin>
             <plugin>
@@ -138,7 +137,7 @@
                                         <mkdir
                                                 dir="${project.build.directory}/distribution/eNoVA-editor"/>
                                         <exec
-                                                executable="${java.home}/bin/jlink.exe"
+                                                executable="${distribution.jlink}"
                                                 failonerror="true">
 
                                             <arg value="--add-modules"/>
@@ -161,45 +160,44 @@
                                             <fileset dir="${project.build.directory}/runtime-libs"/>
                                         </copy>
                                         <copy
-                                                file="${project.basedir}/Input.htm"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/Output.htm"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/codelists.properties"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/help-config.properties"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/sender-config.xml"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/xml-output-config.xml"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/decision-config.xml"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/caseworkers.xml"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/answer-transform.xsl"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
-                                        <copy
-                                                file="${project.basedir}/schriftgutobjekte.xml"
-                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
+                                                todir="${project.build.directory}/distribution/eNoVA-editor">
+                                            <fileset dir="${project.basedir}">
+                                                <include name="Input.htm"/>
+                                                <include name="Output.htm"/>
+                                                <include name="codelists.properties"/>
+                                                <include name="help-config.properties"/>
+                                                <include name="sender-config.xml"/>
+                                                <include name="xml-output-config.xml"/>
+                                                <include name="decision-config.xml"/>
+                                                <include name="caseworkers.xml"/>
+                                                <include name="answer-transform.xsl"/>
+                                                <include name="schriftgutobjekte.xml"/>
+                                            </fileset>
+                                        </copy>
                                         <copy
                                                 todir="${project.build.directory}/distribution/eNoVA-editor/codelists">
                                             <fileset dir="${project.basedir}/codelists"/>
                                         </copy>
                                         <copy
-                                                file="${project.basedir}/src/main/dist/eNoVA-editor.cmd"
+                                                file="${project.basedir}/src/main/dist/${distribution.launcher}"
                                                 todir="${project.build.directory}/distribution/eNoVA-editor"/>
                                         <zip
-                                                destfile="${project.build.directory}/${project.artifactId}-${project.version}.zip"
-                                                basedir="${project.build.directory}/distribution"/>
+                                                destfile="${project.build.directory}/${project.artifactId}-${project.version}-${distribution.platform}.zip">
+                                            <zipfileset dir="${project.build.directory}/distribution">
+                                                <exclude name="eNoVA-editor/${distribution.launcher}"/>
+                                                <exclude name="eNoVA-editor/app/bin/**"/>
+                                                <exclude name="eNoVA-editor/app/lib/jexec*"/>
+                                                <exclude name="eNoVA-editor/app/lib/jspawnhelper*"/>
+                                            </zipfileset>
+                                            <zipfileset
+                                                    dir="${project.build.directory}/distribution"
+                                                    filemode="755">
+                                                <include name="eNoVA-editor/${distribution.launcher}"/>
+                                                <include name="eNoVA-editor/app/bin/**"/>
+                                                <include name="eNoVA-editor/app/lib/jexec*"/>
+                                                <include name="eNoVA-editor/app/lib/jspawnhelper*"/>
+                                            </zipfileset>
+                                        </zip>
                                     </target>
                                 </configuration>
                             </execution>
@@ -207,6 +205,32 @@
                     </plugin>
                 </plugins>
             </build>
+        </profile>
+        <profile>
+            <id>dist-windows</id>
+            <activation>
+                <os>
+                    <family>Windows</family>
+                </os>
+            </activation>
+            <properties>
+                <distribution.platform>windows</distribution.platform>
+                <distribution.jlink>${java.home}/bin/jlink.exe</distribution.jlink>
+                <distribution.launcher>eNoVA-editor.cmd</distribution.launcher>
+            </properties>
+        </profile>
+        <profile>
+            <id>dist-linux</id>
+            <activation>
+                <os>
+                    <name>Linux</name>
+                </os>
+            </activation>
+            <properties>
+                <distribution.platform>linux</distribution.platform>
+                <distribution.jlink>${java.home}/bin/jlink</distribution.jlink>
+                <distribution.launcher>eNoVA-editor.sh</distribution.launcher>
+            </properties>
         </profile>
     </profiles>
 </project>

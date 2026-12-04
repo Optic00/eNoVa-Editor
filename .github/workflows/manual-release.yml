@@ -1,30 +1,73 @@
 name: Create Release
 
 on:
-  pull_request:
-    branches:
-      - main
-
   workflow_dispatch:
+    inputs:
+      releaseVersion:
+        description: 'Version to release (e.g. 1.2.0)'
+        type: string
+        required: true
+      developmentVersion:
+        description: 'Next development version (e.g. 1.2.1-SNAPSHOT)'
+        type: string
+        required: true
+
+concurrency:
+  group: manual-release
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  release:
-    runs-on: windows-latest
+  validate:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_VERSION: ${{ inputs.releaseVersion }}
+      DEVELOPMENT_VERSION: ${{ inputs.developmentVersion }}
 
     steps:
-      - name: Ensure main branch
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
+      - name: Validate release inputs
+        shell: bash
         run: |
-          if ("${{ github.ref }}" -ne "refs/heads/main") {
-            throw "Releases must be created from the main branch."
-          }
+          if [[ "$GITHUB_REF" != "refs/heads/main" ]]; then
+            echo "Releases must be created from the main branch." >&2
+            exit 1
+          fi
+
+          if [[ ! "$RELEASE_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "releaseVersion must use the format X.Y.Z." >&2
+            exit 1
+          fi
+
+          if [[ ! "$DEVELOPMENT_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-SNAPSHOT$ ]]; then
+            echo "developmentVersion must use the format X.Y.Z-SNAPSHOT." >&2
+            exit 1
+          fi
 
       - name: Checkout repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check development version
+        shell: pwsh
+        run: |
+          [xml]$pom = Get-Content -Raw pom.xml
+          if ($pom.project.version -ceq $env:DEVELOPMENT_VERSION) {
+            throw "developmentVersion already matches pom.xml; there would be no version change to propose."
+          }
+
+  linux-distribution:
+    runs-on: ubuntu-latest
+    needs: validate
+    env:
+      RELEASE_VERSION: ${{ inputs.releaseVersion }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Read Java version
         id: java-version
@@ -41,67 +84,229 @@ jobs:
           Write-Host "Java version: $javaVersion"
 
       - name: Set up Java
-        uses: actions/setup-java@v6
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: ${{ steps.java-version.outputs.version }}
           cache: maven
 
-      - name: Read project version
-        id: version
+      - name: Set release version
+        run: ./mvnw -B org.codehaus.mojo:versions-maven-plugin:2.19.1:set "-DnewVersion=$RELEASE_VERSION" -DgenerateBackupPoms=false
+
+      - name: Build Linux distribution
+        run: ./mvnw -B clean package -Pdist
+
+      - name: Verify Linux distribution
+        run: test -f "target/eNoVA-editor-$RELEASE_VERSION-linux.zip"
+
+      - name: Upload Linux distribution
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: linux-distribution
+          path: target/eNoVA-editor-${{ inputs.releaseVersion }}-linux.zip
+          if-no-files-found: error
+
+  windows-distribution:
+    runs-on: windows-latest
+    needs: validate
+    env:
+      RELEASE_VERSION: ${{ inputs.releaseVersion }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read Java version
+        id: java-version
         shell: pwsh
         run: |
-          $version = (& .\mvnw.cmd help:evaluate "-Dexpression=project.version" -q "-DforceStdout").Trim()
+          [xml]$pom = Get-Content -Raw pom.xml
+          $javaVersion = $pom.project.properties.'java.version'
 
-          if ([string]::IsNullOrWhiteSpace($version)) {
-            throw "Could not determine project version."
+          if ([string]::IsNullOrWhiteSpace($javaVersion)) {
+            throw "Could not determine Java version from pom.xml."
           }
 
-          if ("${{ github.event_name }}" -eq "workflow_dispatch" -and $version -match "-SNAPSHOT$") {
-            throw "Snapshot versions cannot be released: $version"
-          }
+          "version=$javaVersion" >> $env:GITHUB_OUTPUT
+          Write-Host "Java version: $javaVersion"
 
-          "version=$version" >> $env:GITHUB_OUTPUT
-          Write-Host "Project version: $version"
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java-version.outputs.version }}
+          cache: maven
 
-      - name: Check release tag
-        if: github.event_name == 'workflow_dispatch'
+      - name: Set release version
         shell: pwsh
         run: |
-          $version = "${{ steps.version.outputs.version }}"
-          $tag = "v$version"
+          .\mvnw.cmd -B org.codehaus.mojo:versions-maven-plugin:2.19.1:set "-DnewVersion=$env:RELEASE_VERSION" "-DgenerateBackupPoms=false"
 
-          $existingTag = git ls-remote --tags origin "refs/tags/$tag"
-
-          if ($existingTag) {
-            throw "Tag $tag already exists."
-          }
-
-      - name: Build distribution
+      - name: Build Windows distribution
         shell: pwsh
         run: .\mvnw.cmd clean package -Pdist
 
-      - name: Verify distribution
+      - name: Verify Windows distribution
         shell: pwsh
         run: |
-          $version = "${{ steps.version.outputs.version }}"
-          $file = "target/eNoVA-editor-$version.zip"
+          $file = "target/eNoVA-editor-$env:RELEASE_VERSION-windows.zip"
 
-          if (-not (Test-Path $file)) {
+          if (-not (Test-Path -LiteralPath $file -PathType Leaf)) {
             throw "Distribution ZIP not found: $file"
           }
 
-      - name: Create GitHub release
-        if: github.event_name == 'workflow_dispatch'
+      - name: Upload Windows distribution
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-distribution
+          path: target/eNoVA-editor-${{ inputs.releaseVersion }}-windows.zip
+          if-no-files-found: error
+
+  release:
+    runs-on: windows-latest
+    needs: [linux-distribution, windows-distribution]
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      RELEASE_VERSION: ${{ inputs.releaseVersion }}
+      DEVELOPMENT_VERSION: ${{ inputs.developmentVersion }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Read Java version
+        id: java-version
+        shell: pwsh
+        run: |
+          [xml]$pom = Get-Content -Raw pom.xml
+          $javaVersion = $pom.project.properties.'java.version'
+
+          if ([string]::IsNullOrWhiteSpace($javaVersion)) {
+            throw "Could not determine Java version from pom.xml."
+          }
+
+          "version=$javaVersion" >> $env:GITHUB_OUTPUT
+          Write-Host "Java version: $javaVersion"
+
+      - name: Set up Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.java-version.outputs.version }}
+          cache: maven
+
+      - name: Check release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $version = "${{ steps.version.outputs.version }}"
-          $file = "target/eNoVA-editor-$version.zip"
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = "v$env:RELEASE_VERSION"
 
-          gh release create "v$version" `
-            "$file" `
-            --title "eNoVA Editor $version" `
-            --target "${{ github.sha }}" `
+          $PSNativeCommandUseErrorActionPreference = $false
+          $releaseLookup = gh api "repos/$env:GITHUB_REPOSITORY/releases/tags/$tag" 2>&1
+          $releaseLookupExitCode = $LASTEXITCODE
+          $PSNativeCommandUseErrorActionPreference = $true
+          if ($releaseLookupExitCode -eq 0) {
+            throw "Release $tag already exists."
+          }
+          if (($releaseLookup -join " ") -notmatch "HTTP 404|Not Found") {
+            throw "Could not verify whether release $tag already exists: $releaseLookup"
+          }
+
+      - name: Set release version
+        shell: pwsh
+        run: |
+          .\mvnw.cmd -B org.codehaus.mojo:versions-maven-plugin:2.19.1:set "-DnewVersion=$env:RELEASE_VERSION" "-DgenerateBackupPoms=false"
+
+      - name: Download Linux distribution
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: linux-distribution
+          path: target
+
+      - name: Download Windows distribution
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: windows-distribution
+          path: target
+
+      - name: Commit release version locally if changed
+        shell: pwsh
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (git status --porcelain -- pom.xml) {
+            git -c "user.name=github-actions[bot]" -c "user.email=41898282+github-actions[bot]@users.noreply.github.com" `
+              commit -m "chore: release $env:RELEASE_VERSION" -- pom.xml
+          }
+
+      - name: Create or verify release tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="v$RELEASE_VERSION"
+          release_commit="$(git rev-parse HEAD)"
+          gh auth setup-git
+          existing_tag="$(git ls-remote --tags origin "refs/tags/$tag")"
+
+          if [[ -n "$existing_tag" ]]; then
+            git fetch --no-tags origin "refs/tags/$tag"
+            tagged_commit="$(git rev-parse 'FETCH_HEAD^{commit}')"
+            if [[ "$release_commit" == "$GITHUB_SHA" ]]; then
+              # An already-versioned main commit is released directly.
+              [[ "$tagged_commit" == "$GITHUB_SHA" ]] || {
+                echo "Tag $tag does not point to the release commit." >&2
+                exit 1
+              }
+            else
+              # A retry creates a new local commit; compare its tree and parent instead.
+              [[ "$(git rev-parse "$tagged_commit^{tree}")" == "$(git rev-parse "$release_commit^{tree}")" &&
+                 "$(git rev-list --parents -n 1 "$tagged_commit")" == "$tagged_commit $GITHUB_SHA" ]] || {
+                echo "Tag $tag does not point to the intended release commit." >&2
+                exit 1
+              }
+            fi
+          else
+            git tag "$tag" "$release_commit"
+            git push origin "refs/tags/$tag"
+          fi
+
+      - name: Set next development version
+        shell: pwsh
+        run: |
+          .\mvnw.cmd -B org.codehaus.mojo:versions-maven-plugin:2.19.1:set "-DnewVersion=$env:DEVELOPMENT_VERSION" "-DgenerateBackupPoms=false"
+
+      - name: Create development version pull request
+        uses: peter-evans/create-pull-request@5f6978faf089d4d20b00c7766989d076bb2fc7f1 # v8.1.1
+        with:
+          base: main
+          branch: release/bump-${{ inputs.developmentVersion }}
+          add-paths: pom.xml
+          commit-message: 'chore: bump version to ${{ inputs.developmentVersion }}'
+          title: 'chore: bump version to ${{ inputs.developmentVersion }}'
+          body: 'Set the next Maven development version after release `${{ inputs.releaseVersion }}`.'
+
+      - name: Create GitHub release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $tag = "v$env:RELEASE_VERSION"
+          $windowsFile = "target/eNoVA-editor-$env:RELEASE_VERSION-windows.zip"
+          $linuxFile = "target/eNoVA-editor-$env:RELEASE_VERSION-linux.zip"
+
+          gh release create "$tag" `
+            "$windowsFile" `
+            "$linuxFile" `
+            --title "eNoVA Editor $env:RELEASE_VERSION" `
+            --verify-tag `
             --generate-notes

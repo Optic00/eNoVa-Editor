@@ -4,3 +4,4 @@
 # Windows scripts
 *.cmd text eol=crlf
 *.bat text eol=crlf
+*.sh text eol=lf

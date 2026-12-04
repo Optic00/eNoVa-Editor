@@ -107,8 +107,9 @@
     </p>
 
     <p>
-        Download the file
-        <code>eNoVA-editor-&lt;Version&gt;.zip</code>.
+        Download the archive for your operating system:
+        <code>eNoVA-editor-&lt;Version&gt;-windows.zip</code> or
+        <code>eNoVA-editor-&lt;Version&gt;-linux.zip</code>.
     </p>
 
 
@@ -120,7 +121,7 @@
         using PowerShell before extracting it:
     </p>
 
-    <pre>Unblock-File -LiteralPath ".\eNoVA-editor-0.9.2.zip"</pre>
+    <pre>Unblock-File -LiteralPath ".\eNoVA-editor-1.1.1-windows.zip"</pre>
 
     <p>
         Adjust the filename to match the downloaded version.
@@ -132,7 +133,9 @@
     <p>
         Extract the ZIP file to the desired installation directory.
         On Windows, this is typically the newly created directory
-        <code>C:\Program Files\eNoVA-Editor</code>.
+        <code>C:\Program Files\eNoVA-Editor</code>. On Linux, an administrator-managed
+        directory such as <code>/opt/eNoVA-Editor</code> or a user-owned directory
+        can be used.
     </p>
 
     <p>
@@ -153,7 +156,7 @@ eNoVA-editor/
 ├── help-config.properties
 ├── answer-transform.xsl
 ├── schriftgutobjekte.xml
-└── eNoVA-editor.cmd
+└── eNoVA-editor.cmd (Windows) or eNoVA-editor.sh (Linux)
     </pre>
 
     <p>
@@ -230,7 +233,13 @@ eNoVA-editor/
         last name, and the "Kontaktdaten" button appears next to it.
         With it, each user creates exactly one personal contact and can edit it
         afterwards. Deleting it is not intended. The contact is saved in the
-        user directory: <code>%APPDATA%\eNoVA-Editor\caseworkers.xml</code>.
+        user directory. On Windows this is
+        <code>%APPDATA%\eNoVA-Editor\caseworkers.xml</code>; on Linux it is
+        <code>$XDG_CONFIG_HOME/eNoVA-Editor/caseworkers.xml</code>, or
+        <code>~/.config/eNoVA-Editor/caseworkers.xml</code> when
+        <code>XDG_CONFIG_HOME</code> is not set.
+        The directory can be customized on either platform with
+        <code>ENOVA_USER_HOME</code>.
         Changes are available immediately, without a restart.
     </p>
 
@@ -502,6 +511,14 @@ XJustiz response XML
         from the <code>app/</code> directory.
     </p>
 
+    <h3><code>eNoVA-editor.sh</code></h3>
+
+    <p>
+        Starts the eNoVA Editor on Linux. The launcher is executable after
+        extracting the Linux archive and sets the installation directory before
+        starting its bundled Java runtime.
+    </p>
+
     <p class="notice">
         This file should normally not be modified.
     </p>
@@ -518,7 +535,10 @@ XJustiz response XML
         Write access to the installation directory is not required for normal use.
         If there is no <code>caseworkers.xml</code> in the installation directory,
         the contact data requires write access to the user directory
-        <code>%APPDATA%\eNoVA-Editor</code>.
+        <code>%APPDATA%\eNoVA-Editor</code> on Windows or
+        <code>$XDG_CONFIG_HOME/eNoVA-Editor</code> on Linux, or
+        <code>~/.config/eNoVA-Editor</code> when <code>XDG_CONFIG_HOME</code>
+        is not set.
         The editor also stores the folder last used for “XML öffnen” there, in
         <code>editor-state.properties</code>. Without write access, it remembers
         the folder only until the editor is closed.
@@ -539,7 +559,8 @@ XJustiz response XML
         Start the eNoVA Editor using:
     </p>
 
-    <pre>eNoVA-editor.cmd</pre>
+    <pre>Windows: eNoVA-editor.cmd
+Linux:   ./eNoVA-editor.sh</pre>
 
     <p>
         After startup, an XJustiz XML file can be opened and processed

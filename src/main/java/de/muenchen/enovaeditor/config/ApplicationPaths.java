@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 
 public final class ApplicationPaths {
 
@@ -37,20 +38,58 @@ public final class ApplicationPaths {
 
         String appData = System.getenv("APPDATA");
 
-        if (appData == null || appData.isBlank()) {
+        if (appData != null && !appData.isBlank()) {
+            return resolveUserDirectory("APPDATA", appData);
+        }
+
+        String userHome = System.getProperty("user.home");
+        boolean isWindows = System.getProperty("os.name", "")
+                .toLowerCase(Locale.ROOT)
+                .startsWith("windows");
+
+        if (isWindows && userHome != null && !userHome.isBlank()) {
+            try {
+                return Path.of(userHome, "AppData", "Roaming", "eNoVA-Editor")
+                        .toAbsolutePath()
+                        .normalize();
+            } catch (InvalidPathException e) {
+                throw new AppException(
+                        "Das Benutzerverzeichnis konnte nicht ermittelt werden.",
+                        List.of(
+                                new ErrorDetail("Systemeigenschaft", "user.home"),
+                                new ErrorDetail("Wert", userHome)
+                        ),
+                        e
+                );
+            }
+        }
+
+        String configHome = System.getenv("XDG_CONFIG_HOME");
+
+        if (configHome != null && !configHome.isBlank()) {
+            try {
+                if (Path.of(configHome).isAbsolute()) {
+                    return resolveUserDirectory("XDG_CONFIG_HOME", configHome);
+                }
+            } catch (InvalidPathException e) {
+                return resolveUserDirectory("XDG_CONFIG_HOME", configHome);
+            }
+        }
+
+        if (userHome == null || userHome.isBlank()) {
             return null;
         }
 
         try {
-            return Path.of(appData, "eNoVA-Editor")
+            return Path.of(userHome, ".config", "eNoVA-Editor")
                     .toAbsolutePath()
                     .normalize();
         } catch (InvalidPathException e) {
             throw new AppException(
                     "Das Benutzerverzeichnis konnte nicht ermittelt werden.",
                     List.of(
-                            new ErrorDetail("Umgebungsvariable", "APPDATA"),
-                            new ErrorDetail("Wert", appData)
+                            new ErrorDetail("Systemeigenschaft", "user.home"),
+                            new ErrorDetail("Wert", userHome)
                     ),
                     e
             );
@@ -99,6 +138,24 @@ public final class ApplicationPaths {
             throw new AppException(
                     "Das Programmverzeichnis konnte nicht ermittelt werden.",
                     List.of(),
+                    e
+            );
+        }
+    }
+
+    private static Path resolveUserDirectory(String source, String baseDirectory)
+            throws AppException {
+        try {
+            return Path.of(baseDirectory, "eNoVA-Editor")
+                    .toAbsolutePath()
+                    .normalize();
+        } catch (InvalidPathException e) {
+            throw new AppException(
+                    "Das Benutzerverzeichnis konnte nicht ermittelt werden.",
+                    List.of(
+                            new ErrorDetail("Umgebungsvariable", source),
+                            new ErrorDetail("Wert", baseDirectory)
+                    ),
                     e
             );
         }
