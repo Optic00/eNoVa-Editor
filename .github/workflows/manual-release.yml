@@ -219,6 +219,7 @@ jobs:
           if (($releaseLookup -join " ") -notmatch "HTTP 404|Not Found") {
             throw "Could not verify whether release $tag already exists: $releaseLookup"
           }
+          exit 0
 
       - name: Set release version
         shell: pwsh
