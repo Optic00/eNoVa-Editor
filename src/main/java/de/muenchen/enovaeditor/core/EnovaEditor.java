@@ -35,6 +35,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Die Fachlogik des Editors ohne Oberfläche: Nachrichten öffnen und prüfen,
@@ -228,10 +229,9 @@ public final class EnovaEditor {
      * Ohne Position ({@link DecisionChoice#requestIndex()}) enthält die Antwort genau die angegebenen
      * Entscheidungen in der angegebenen Reihenfolge, auch wenn die Nachricht weitere oder andere Ersuchen enthält;
      * derselbe Ersuchen-Code darf mehrfach vorkommen, wie im Formular der Oberfläche.
-     * Mit Position muss an der Stelle ein Ersuchen mit dem angegebenen Code stehen. Tragen alle Entscheidungen eine
-     * Position, stehen sie in der Reihenfolge der Ersuchen. Entscheidungen ohne Position dürfen dazukommen, etwa für
-     * Fragen, die in der Oberfläche hinzugefügt wurden; dann gilt die angegebene Reihenfolge.
-     *
+     * Mit Position muss an der Stelle ein Ersuchen mit dem angegebenen Code stehen. Entscheidungen mit Position stehen
+     * in der Reihenfolge der Ersuchen. Entscheidungen ohne Position dürfen dazukommen, etwa für Fragen, die in der
+     * Oberfläche hinzugefügt wurden; sie folgen dahinter in der angegebenen Reihenfolge.
      * <p>
      * Anlagen werden vor dem Erzeugen gelesen und, wenn ein SHA-256 angegeben ist, gegen ihn geprüft. Sie stehen
      * als weitere Dokumente in den Schriftgutobjekten; die UUID jedes Dokuments ist aus seinem SHA-256 abgeleitet.
@@ -478,14 +478,20 @@ public final class EnovaEditor {
             throw new AppException("Für die Antwort ist keine Sachentscheidung angegeben.", List.of());
         }
 
-        boolean allIndexed = request.decisions().stream().allMatch(choice -> choice.requestIndex() != null);
         boolean anyIndexed = request.decisions().stream().anyMatch(choice -> choice.requestIndex() != null);
 
         checkPositions(message, request.decisions());
 
-        // Ohne Position folgt die Antwort der Reihenfolge der Angaben, wie im Formular.
-        List<DecisionChoice> choices = allIndexed
-                ? request.decisions().stream().sorted(Comparator.comparing(DecisionChoice::requestIndex)).toList()
+        // Ohne Position folgt die Antwort der Reihenfolge der Angaben, wie im Formular. Mit Position stehen die
+        // Ersuchen der Nachricht in ihrer Reihenfolge vorn, hinzugefügte Fragen dahinter.
+        List<DecisionChoice> choices = anyIndexed
+                ? Stream.concat(
+                        request.decisions().stream()
+                                .filter(choice -> choice.requestIndex() != null)
+                                .sorted(Comparator.comparing(DecisionChoice::requestIndex)),
+                        request.decisions().stream()
+                                .filter(choice -> choice.requestIndex() == null))
+                .toList()
                 : request.decisions();
 
         if (request.complete()) {
