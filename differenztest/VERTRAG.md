@@ -72,7 +72,7 @@ Vergleich kennt nur diese Dateien, nicht das System dahinter.
 | `case` | Fall-ID, gleich dem Ordnernamen |
 | `status` | `ACCEPTED` (Antwort erzeugt), `REJECTED` (fachlich abgelehnt, keine Antwort), `ERROR` (technischer Fehler) |
 | `answerFile` | relativer Pfad der Antwort, Pflicht bei `ACCEPTED`, sonst `null` |
-| `findings` | bei `REJECTED` mindestens ein Befund mit `code` aus der Liste unten; `requestIndex` und `message` sind frei |
+| `findings` | bei `REJECTED` mindestens ein Befund mit `code` aus der Liste unten; `requestIndex`, `message` und `sourceCode` (eigener Code des Systems, falls abgebildet) sind frei |
 | `notes` | freie Hinweise, erscheinen im Bericht |
 | `producer` | frei, erscheint nicht im Vergleich |
 
@@ -87,9 +87,12 @@ Vergleich mit Rückgabewert 2 ab, statt still falsch zu zählen.
 | `DOCUMENT_MISSING` | Im Ersuchen fehlen die Urkundendaten. |
 | `ANSWER_MISSING` | Mindestens eine Frage hat keine Entscheidung. |
 | `ANSWER_MISMATCH` | Eine Entscheidung nennt einen anderen Fragecode als die Frage an ihrer Position. |
+| `ANSWER_DUPLICATE` | Dieselbe Frage ist mehrfach beantwortet. |
+| `REQUEST_INDEX_UNKNOWN` | Eine Entscheidung nennt eine Position, die es im Ersuchen nicht gibt. |
 | `DECISION_NOT_ALLOWED` | Die Entscheidung ist für den Fragecode nicht zulässig. |
 | `ADDRESSEE_AMBIGUOUS` | Eine Rollennummer ist im Ersuchen mehrfach vergeben. |
 | `ADDRESSEE_UNKNOWN` | Eine Adressatenreferenz zeigt auf keine vorhandene Rolle. |
+| `SCHEMA_INVALID` | Die Antwort verletzt das XJustiz-Schema. |
 | `REQUEST_REPEATED` | Nur München: Fragecode mehrfach, Zuordnung je Frage nicht möglich. |
 | `VERSION_UNSUPPORTED` | Nur München: XJustiz-Version nicht unterstützt. |
 | `OTHER` | Ablehnung ohne passenden Code; `message` sagt mehr. |
@@ -129,6 +132,9 @@ Mit `--xsd` wird jede Antwort zusätzlich gegen das XJustiz-Schema geprüft (bra
 
 Der Vergleich endet mit 0, wenn es keine `ABWEICHUNG` gibt, sonst mit 1. Eine bekannte
 Lücke, die sich wie das Soll verhält, wird im Bericht zum Entfernen gemeldet.
+
+Bekannte Lücken gehören zu einem geprüften Stand. Je Stand gibt es eine Datei in
+`bekannte-luecken/`, die mit `--bekannt` gewählt wird.
 
 ## 5. Versionierung
 

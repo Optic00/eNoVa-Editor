@@ -220,6 +220,44 @@ class AdapterTest(Temp):
                                         self.tmp / "aus" / "F7", "test")
         self.assertTrue(any("Adressatenauswahl" in n for n in adr["notes"]))
 
+    def test_erweiterter_modus_uebergibt_positionen_und_id(self):
+        protokoll = self.tmp / "aufrufe.txt"
+        skript = self.tmp / "ersatz_cli_erweitert.py"
+        skript.write_text(f"PROTOKOLL = {str(protokoll)!r}\n" + ERSATZ_CLI_ERWEITERT, encoding="utf-8")
+        faelle.erzeugen(WURZEL.parent, self.tmp / "faelle")
+        xsd = self.tmp / "schema.xsd"
+        xsd.write_text("<schema/>", encoding="utf-8")
+        cli = muenchen.MuenchnerCli(f"{sys.executable} -I {skript}", modus="erweitert", schema=xsd)
+
+        ab = muenchen.fall_beantworten(cli, self.tmp / "faelle" / "F6_rollennummer_doppelt",
+                                       self.tmp / "aus" / "F6", "test")
+        self.assertEqual(ab["status"], "REJECTED")
+        self.assertEqual([(b["code"], b.get("sourceCode")) for b in ab["findings"]],
+                         [("ADDRESSEE_AMBIGUOUS", "ROLE_NUMBER_DUPLICATE")])
+
+        aufruf = protokoll.read_text(encoding="utf-8").split("\0")
+        self.assertIn("1:018=001", aufruf)
+        self.assertIn("--strict", aufruf)
+        self.assertEqual(aufruf[aufruf.index("--message-id") + 1], faelle.FAELLE[10].answer_message_id)
+        self.assertFalse(any("Basismodus" in n for n in ab["notes"]))
+
+    def test_erweiterter_modus_braucht_schema(self):
+        with self.assertRaises(ValueError):
+            muenchen.MuenchnerCli("cli", modus="erweitert")
+
+    def test_befunde_mit_festen_codes(self):
+        antwort = {"status": "failed",
+                   "error": {"message": "abgelehnt", "code": "ANSWER_MISMATCH", "requestIndex": 3},
+                   "validation": {"status": "INVALID", "findings": [
+                       {"message": "cvc-complex-type", "line": 7, "code": None},
+                       {"message": "Rolle 9", "code": "ROLE_REFERENCE_UNKNOWN"}]}}
+        self.assertEqual([(b["code"], b.get("requestIndex")) for b in muenchen.befunde(antwort)],
+                         [("ANSWER_MISMATCH", 3), ("ADDRESSEE_UNKNOWN", None), ("SCHEMA_INVALID", None)])
+        ohne_code = {"error": {"message": "Die Sachentscheidung ist für das Ersuchen nicht zulässig."},
+                     "validation": {"findings": []}}
+        self.assertEqual([b["code"] for b in muenchen.befunde(ohne_code)], ["DECISION_NOT_ALLOWED"])
+        self.assertEqual(muenchen.vertragscode("ATTACHMENT_HASH"), "OTHER")
+
     def test_fehlertexte(self):
         self.assertEqual(muenchen.befundcode("Das Ersuchen ist in der Antwort mehrfach angegeben."),
                          "REQUEST_REPEATED")
@@ -227,7 +265,24 @@ class AdapterTest(Temp):
                          "ANSWER_MISSING")
         self.assertEqual(muenchen.befundcode("Die Nachricht verwendet XJustiz-Version „4.1.0“."),
                          "VERSION_UNSUPPORTED")
+        self.assertEqual(muenchen.befundcode("Die Nachricht enthält das Ersuchen mehrfach. Geben Sie je "
+                                             "Vorkommen ein --decision an"), "ANSWER_MISMATCH")
         self.assertEqual(muenchen.befundcode("irgendwas"), "OTHER")
+
+
+ERSATZ_CLI_ERWEITERT = r'''
+import json, sys
+args = sys.argv[1:]
+if args[1] == "check":
+    print(json.dumps({"command": "check", "status": "ok"}))
+    sys.exit(0)
+open(PROTOKOLL, "w", encoding="utf-8").write("\0".join(args))
+print(json.dumps({"command": "answer", "status": "failed",
+                  "error": {"message": "Die Antwort hat die Prüfung nicht bestanden."},
+                  "validation": {"status": "INVALID", "findings": [
+                      {"message": "Rollennummer 3 doppelt", "code": "ROLE_NUMBER_DUPLICATE"}]}}))
+sys.exit(2)
+'''
 
 
 if __name__ == "__main__":

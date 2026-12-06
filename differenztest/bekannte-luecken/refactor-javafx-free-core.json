@@ -1,0 +1,9 @@
+{
+  "contract": "enova-difftest/1",
+  "description": "Bekannte Abweichungen der Münchner CLI auf refactor/javafx-free-core (Modus basis, Stand 38c9931) vom Soll. status ist das Verhalten, das die Lücke abdeckt; ein anderes Ergebnis (auch ERROR) bleibt eine Abweichung. Sie machen den Lauf nicht rot, stehen aber im Bericht.",
+  "knownGaps": [
+    {"case": "F1_ohne_urkunde", "side": "muenchen", "status": "ACCEPTED", "reason": "Keine blockierende Schema- oder Profilprüfung; die Antwort ohne datenDerUrkunde ist schemawidrig."},
+    {"case": "F6_rollennummer_doppelt", "side": "muenchen", "status": "ACCEPTED", "reason": "Rollennummern werden nicht auf Eindeutigkeit geprüft; Adressatenregel ist fest."},
+    {"case": "F7_adressat_unbekannt", "side": "muenchen", "status": "ACCEPTED", "reason": "Keine Adressatenauswahl; die Münchner CLI adressiert immer alle Rollen 057, 072, 088, 168."}
+  ]
+}

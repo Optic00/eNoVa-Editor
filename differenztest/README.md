@@ -26,7 +26,7 @@ python3 -m enova_diff vergleich portal=ergebnisse/portal muenchen=ergebnisse/mue
     --bericht ergebnisse/bericht.md --json ergebnisse/bericht.json
 ```
 
-Rückgabewert des Vergleichs: 0 ohne neue Abweichung, 1 bei neuer Abweichung, 2 bei
+Ohne `--modus` gilt `basis`. Rückgabewert des Vergleichs: 0 ohne neue Abweichung, 1 bei neuer Abweichung, 2 bei
 Vertragsverletzung. Damit lässt er sich direkt in eine Pipeline hängen.
 
 Eine Seite allein gegen das Soll: `python3 -m enova_diff vergleich muenchen=ergebnisse/muenchen`.
@@ -62,11 +62,29 @@ eingecheckten Fälle zum Generator passen. Bis auf F1 sind alle Ersuchen gegen X
 mit DABAG 3.3 schemagültig. Ein 4.1.0-Fall fehlt bewusst, weil kein 4.1.0-Schema verfügbar
 war und ein nur umetikettiertes 3.6.2-Dokument nichts belegt.
 
-## Stand München (f91c165)
+## Zwei Stände, zwei Modi
 
-7 von 12 Fällen wie Soll, die übrigen 5 sind bekannte Lücken: T4 (Zuordnung je Fragecode),
-F1 (keine blockierende Schemaprüfung), F3 (abgelehnt, aber als fehlende Antwort), F6 und F7
-(feste Adressatenregel ohne Prüfung). Die Antworten zu T1, T2, T3 und T5 sind schemagültig.
+| Ziel-Branch | Modus | Bekannte Lücken | Ergebnis (6. Dezember 2026) |
+|---|---|---|---|
+| `refactor/javafx-free-core` (38c9931) | `basis` | `bekannte-luecken/refactor-javafx-free-core.json` | 9 OK, 3 bekannt: F1, F6, F7 |
+| `feature/portal-gaps` (7c640b9) | `erweitert` | `bekannte-luecken/feature-portal-gaps.json` | 11 OK, 1 bekannt: F7 |
+
+Der Modus `erweitert` übergibt die Position je Frage (`--decision 2:018=003`), Nachrichten-ID und
+Zeitpunkt aus `auswahl.json` und prüft blockierend (`--strict --profile --schema`). Er braucht
+`--schema` mit dem XSD 3.6.2. Feste Fehlercodes der CLI werden auf Vertragscodes abgebildet
+(z. B. `ROLE_NUMBER_DUPLICATE` → `ADDRESSEE_AMBIGUOUS`), der Originalcode bleibt in `sourceCode`.
+
+```sh
+ENOVA_REPO=/pfad/zum/klon-von-feature-portal-gaps \
+python3 -m enova_diff muenchen --cli ./cli-aus-quellen.sh --modus erweitert \
+    --schema /pfad/zu/xjustiz_2900_dabag_3_3.xsd --ausgabe ergebnisse/gaps
+python3 -m enova_diff vergleich muenchen=ergebnisse/gaps \
+    --bekannt bekannte-luecken/feature-portal-gaps.json
+```
+
+Die verbleibende Lücke F7 ist die Adressatenauswahl: Keine der beiden CLI-Varianten nimmt
+Adressaten entgegen. Der Workflow `.github/workflows/differenztest.yml` prüft beide Stände bei
+jedem Push auf diesen Branch.
 
 ## Tests
 
@@ -78,8 +96,8 @@ Die Tests brauchen kein Java: Der Adapter wird gegen eine Ersatz-CLI geprüft.
 
 ## Grenzen
 
-- Die Münchner CLI kann Nachrichten-ID, Zeitpunkt und Adressaten nicht übernehmen. Der Adapter
-  vermerkt das unter `notes`, der Vergleich prüft diese Felder deshalb nur auf Form.
-- Münchner Fehler werden über ihre deutschen Meldungstexte auf Befundcodes abgebildet
-  (`enova_diff/muenchen.py`, `FEHLERTEXTE`), weil die CLI keine Fehlercodes ausgibt.
+- Im Modus `basis` kann die CLI Nachrichten-ID und Zeitpunkt nicht übernehmen, in keinem Modus
+  Adressaten. Der Adapter vermerkt das unter `notes`; Nachrichten-ID und Zeitpunkt prüft der Vergleich nur auf Form.
+- Im Modus `basis` werden Fehler über ihre deutschen Meldungstexte auf Befundcodes abgebildet
+  (`enova_diff/muenchen.py`, `FEHLERTEXTE`), weil diese CLI keine Fehlercodes ausgibt.
 - Anlagen, PDF und Hash-Bindung sind nicht Teil des Vertrags, weil München sie nicht kennt.

@@ -1,0 +1,7 @@
+{
+  "contract": "enova-difftest/1",
+  "description": "Bekannte Abweichungen der Münchner CLI auf feature/portal-gaps (Modus erweitert) vom Soll. status ist das Verhalten, das die Lücke abdeckt; ein anderes Ergebnis (auch ERROR) bleibt eine Abweichung.",
+  "knownGaps": [
+    {"case": "F7_adressat_unbekannt", "side": "muenchen", "status": "ACCEPTED", "reason": "Keine Adressatenauswahl; die CLI adressiert weiterhin immer alle Rollen 057, 072, 088, 168."}
+  ]
+}

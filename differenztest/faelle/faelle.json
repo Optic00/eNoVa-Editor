@@ -92,9 +92,12 @@
     "DOCUMENT_MISSING": "Im Ersuchen fehlen die Urkundendaten (datenDerUrkunde).",
     "ANSWER_MISSING": "Mindestens eine Frage des Ersuchens hat keine Entscheidung.",
     "ANSWER_MISMATCH": "Eine Entscheidung nennt einen anderen Fragecode als die Frage an dieser Position.",
+    "ANSWER_DUPLICATE": "Dieselbe Frage ist mehrfach beantwortet.",
+    "REQUEST_INDEX_UNKNOWN": "Eine Entscheidung nennt eine Position, die es im Ersuchen nicht gibt.",
     "DECISION_NOT_ALLOWED": "Die Entscheidung ist für den Fragecode nicht zulässig.",
     "ADDRESSEE_AMBIGUOUS": "Eine Rollennummer ist im Ersuchen mehrfach vergeben.",
     "ADDRESSEE_UNKNOWN": "Eine Adressatenreferenz zeigt auf keine vorhandene Rolle.",
+    "SCHEMA_INVALID": "Die Antwort verletzt das XJustiz-Schema.",
     "REQUEST_REPEATED": "Nur München: Fragecode mehrfach, eine Zuordnung je Frage ist nicht möglich.",
     "VERSION_UNSUPPORTED": "Nur München: Die XJustiz-Version wird nicht unterstützt.",
     "OTHER": "Ablehnung ohne passenden Befundcode."

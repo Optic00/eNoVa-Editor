@@ -7,22 +7,57 @@ on:
       - tools/differenztest
     paths:
       - "differenztest/**"
-      - "src/main/**"
-      - "*.xml"
-      - "*.xsl"
       - ".github/workflows/differenztest.yml"
 
 permissions:
   contents: read
 
 jobs:
-  differenztest:
+  unit-tests:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout repository
+      - name: Checkout harness
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+
+      - name: Install optional Python packages
+        run: python -m pip install lxml jsonschema
+
+      - name: Unit tests of the harness
+        working-directory: differenztest
+        run: python -m unittest discover -s tests -v
+
+  differenztest:
+    needs: unit-tests
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: refactor/javafx-free-core
+            mode: basis
+            known: refactor-javafx-free-core.json
+          - target: feature/portal-gaps
+            mode: erweitert
+            known: feature-portal-gaps.json
+
+    steps:
+      - name: Checkout harness
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Checkout CLI under test
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.target }}
+          path: ziel
           persist-credentials: false
 
       - name: Set up Java
@@ -38,11 +73,7 @@ jobs:
           python-version: "3.13"
 
       - name: Install optional Python packages
-        run: python -m pip install lxml jsonschema
-
-      - name: Unit tests of the harness
-        working-directory: differenztest
-        run: python -m unittest discover -s tests -v
+        run: python -m pip install lxml
 
       - name: Fetch XJustiz 3.6.2 schema (public mirror)
         run: |
@@ -50,24 +81,34 @@ jobs:
           echo "XSD=$RUNNER_TEMP/profilierer/public/schemas/3.6.2/xjustiz_2900_dabag_3_3.xsd" >> "$GITHUB_ENV"
 
       - name: Build the CLI once
+        working-directory: ziel
         run: |
           ./mvnw -B -DskipTests package
           ./mvnw -B dependency:build-classpath -Dmdep.outputFile=target/differenztest-classpath.txt
+          echo "Ziel: ${{ matrix.target }} $(git rev-parse --short HEAD)" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Answer all cases with the CLI
         working-directory: differenztest
-        run: python -m enova_diff muenchen --cli ./cli-aus-quellen.sh --ausgabe ergebnisse/muenchen
+        env:
+          ENOVA_REPO: ${{ github.workspace }}/ziel
+        run: |
+          python -m enova_diff muenchen --cli ./cli-aus-quellen.sh --modus "${{ matrix.mode }}" --schema "$XSD" \
+            --ausgabe ergebnisse/muenchen
 
       - name: Compare against expectation
         working-directory: differenztest
         run: |
+          set +e
           python -m enova_diff vergleich muenchen=ergebnisse/muenchen --xsd "$XSD" \
+            --bekannt "bekannte-luecken/${{ matrix.known }}" \
             --bericht ergebnisse/bericht.md --json ergebnisse/bericht.json
+          status=$?
           cat ergebnisse/bericht.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: differenztest-ergebnisse
+          name: differenztest-${{ matrix.mode }}
           path: differenztest/ergebnisse/
