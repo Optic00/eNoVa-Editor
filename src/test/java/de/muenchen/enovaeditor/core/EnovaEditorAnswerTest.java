@@ -155,11 +155,22 @@ class EnovaEditorAnswerTest {
     }
 
     @Test
-    void rejectsUnknownAndRepeatedRequests() throws Exception {
+    void rejectsUnknownRequests() throws Exception {
         assertMessage("Für das Ersuchen ist keine Entscheidungszuordnung konfiguriert.",
                 request(new DecisionChoice("unbekannt", "023")));
-        assertMessage("Das Ersuchen ist in der Antwort mehrfach angegeben.",
-                request(new DecisionChoice("011", "019"), new DecisionChoice("011", "020")));
+    }
+
+    // Wie vor der Trennung von Oberfläche und Fachlogik: Ein wiederholtes Ersuchen wird je Formularzeile beantwortet.
+    @Test
+    void repeatedRequestIsAnsweredInTheGivenOrder() throws Exception {
+        SavedAnswer answer = editor.writeAnswer(message, request(
+                new DecisionChoice("011", "019"),
+                new DecisionChoice("012", "021"),
+                new DecisionChoice("011", "020")));
+
+        Document saved = new XmlLoader().load(answer.xmlPath().toFile());
+
+        assertEquals(List.of("019", "021", "020"), texts(saved, DECISIONS_XPATH + "/tns:sachentscheidung/code"));
     }
 
     private AnswerRequest request(DecisionChoice... decisions) {

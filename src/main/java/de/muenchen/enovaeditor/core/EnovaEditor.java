@@ -23,10 +23,8 @@ import org.w3c.dom.Node;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -186,8 +184,8 @@ public final class EnovaEditor {
 
     /**
      * Erzeugt die Antwort und speichert sie neben der Eingabedatei.
-     * Die Antwort enthält genau die angegebenen Entscheidungen, auch wenn die Nachricht
-     * weitere oder andere Ersuchen enthält.
+     * Die Antwort enthält genau die angegebenen Entscheidungen in der angegebenen Reihenfolge, auch wenn die Nachricht
+     * weitere oder andere Ersuchen enthält. Derselbe Ersuchen-Code darf mehrfach vorkommen.
      */
     public SavedAnswer writeAnswer(OpenedMessage message, AnswerRequest request) throws AppException {
         Objects.requireNonNull(message, "message");
@@ -383,8 +381,8 @@ public final class EnovaEditor {
             throw new AppException("Für die Antwort ist keine Sachentscheidung angegeben.", List.of());
         }
 
+        // Ein Ersuchen kann mehrfach vorkommen; die Antwort folgt dann der Reihenfolge der Angaben wie im Formular.
         List<DecisionAnswer> decisions = new ArrayList<>();
-        Set<String> requestCodes = new HashSet<>();
 
         for (DecisionChoice choice : request.decisions()) {
             String requestCode = choice.requestCode();
@@ -395,13 +393,6 @@ public final class EnovaEditor {
 
             if (!configuration.hasRequestLabel(requestCode)) {
                 throw EditorConfiguration.missingRequestLabel(requestCode);
-            }
-
-            if (!requestCodes.add(requestCode)) {
-                throw new AppException(
-                        "Das Ersuchen ist in der Antwort mehrfach angegeben.",
-                        List.of(new ErrorDetail("Request-Code", requestCode))
-                );
             }
 
             boolean allowed = configuration.allowedDecisions(requestCode).stream()
