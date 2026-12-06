@@ -15,6 +15,7 @@ import de.muenchen.enovaeditor.xml.DecisionAnswer;
 import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungChecker;
 import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungReader;
 import de.muenchen.enovaeditor.xml.FlurstueckSplitter;
+import de.muenchen.enovaeditor.xml.GrundstueckReader;
 import de.muenchen.enovaeditor.xml.XmlLoader;
 import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
@@ -23,9 +24,15 @@ import org.w3c.dom.Node;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Die Fachlogik des Editors ohne Oberfläche: Nachrichten öffnen und prüfen,
@@ -45,6 +52,7 @@ public final class EnovaEditor {
     private final ErsuchenSachentscheidungChecker checker = new ErsuchenSachentscheidungChecker();
     private final ErsuchenSachentscheidungReader requestReader = new ErsuchenSachentscheidungReader();
     private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
+    private final GrundstueckReader grundstueckReader = new GrundstueckReader();
     private final HtmlWriter htmlWriter = new HtmlWriter();
     private final ManufacturerInfoLoader manufacturerInfoLoader = new ManufacturerInfoLoader();
     private final CaseworkerContacts caseworkers;
@@ -173,6 +181,23 @@ public final class EnovaEditor {
         return requests;
     }
 
+    /**
+     * Die betroffenen Grundstücke der Nachricht in ihrer Reihenfolge. Auf ihre Nummern beziehen sich
+     * Teilentscheidungen ({@link DecisionChoice#parcels()}).
+     */
+    public List<Parcel> parcels(OpenedMessage message) throws AppException {
+        Objects.requireNonNull(message, "message");
+
+        List<String> descriptions = grundstueckReader.describe(message.document());
+        List<Parcel> parcels = new ArrayList<>();
+
+        for (int i = 0; i < descriptions.size(); i++) {
+            parcels.add(new Parcel(i + 1, descriptions.get(i)));
+        }
+
+        return parcels;
+    }
+
     /** Ein einzelnes Ersuchen, etwa um es einer Antwort hinzuzufügen. */
     public Request request(String requestCode) throws AppException {
         return new Request(
@@ -186,12 +211,15 @@ public final class EnovaEditor {
      * Erzeugt die Antwort und speichert sie neben der Eingabedatei.
      * Die Antwort enthält genau die angegebenen Entscheidungen in der angegebenen Reihenfolge, auch wenn die Nachricht
      * weitere oder andere Ersuchen enthält. Derselbe Ersuchen-Code darf mehrfach vorkommen.
+     * <p>
+     * Teilentscheidungen je Grundstück stehen als eigene Sachentscheidungen in der Antwort; ihr Hinweis nennt die
+     * Grundstücke. Zu einem Ersuchen müssen sie zusammen jedes Grundstück genau einmal abdecken.
      */
     public SavedAnswer writeAnswer(OpenedMessage message, AnswerRequest request) throws AppException {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(request, "request");
 
-        List<DecisionAnswer> decisions = checkedDecisions(request);
+        List<DecisionAnswer> decisions = checkedDecisions(message, request);
 
         ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
 
@@ -365,7 +393,7 @@ public final class EnovaEditor {
     }
 
     // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.
-    private List<DecisionAnswer> checkedDecisions(AnswerRequest request) throws AppException {
+    private List<DecisionAnswer> checkedDecisions(OpenedMessage message, AnswerRequest request) throws AppException {
 
         if (request.fileNumber() == null || request.fileNumber().isBlank()) {
             throw new AppException("Für die Antwort fehlt das Aktenzeichen.", List.of());
@@ -380,6 +408,12 @@ public final class EnovaEditor {
         if (request.decisions().isEmpty()) {
             throw new AppException("Für die Antwort ist keine Sachentscheidung angegeben.", List.of());
         }
+
+        List<Parcel> parcels = request.decisions().stream().anyMatch(DecisionChoice::isPartial)
+                ? parcels(message)
+                : List.of();
+
+        checkParcelScopes(message, request.decisions(), parcels.size());
 
         // Ein Ersuchen kann mehrfach vorkommen; die Antwort folgt dann der Reihenfolge der Angaben wie im Formular.
         List<DecisionAnswer> decisions = new ArrayList<>();
@@ -411,10 +445,94 @@ public final class EnovaEditor {
             decisions.add(new DecisionAnswer(
                     requestCode,
                     configuration.requestLabel(requestCode),
-                    choice.decisionCode()
+                    choice.decisionCode(),
+                    choice.isPartial()
+                            ? choice.parcels().stream()
+                            .map(number -> parcels.get(number - 1).label())
+                            .collect(Collectors.joining("; "))
+                            : null
             ));
         }
 
         return decisions;
+    }
+
+    // XJustiz verweist von einer Sachentscheidung weder auf ihr Ersuchen noch auf ein Grundstück. Damit die Antwort
+    // eindeutig bleibt, deckt jede Gruppe von Teilentscheidungen genau ein Ersuchen und jedes Grundstück einmal ab.
+    private static void checkParcelScopes(OpenedMessage message, List<DecisionChoice> choices, int parcelCount)
+            throws AppException {
+
+        Map<String, List<DecisionChoice>> byRequest = choices.stream()
+                .collect(Collectors.groupingBy(DecisionChoice::requestCode, LinkedHashMap::new, Collectors.toList()));
+
+        for (Map.Entry<String, List<DecisionChoice>> entry : byRequest.entrySet()) {
+            String requestCode = entry.getKey();
+            List<DecisionChoice> group = entry.getValue();
+
+            if (group.stream().noneMatch(DecisionChoice::isPartial)) {
+                continue;
+            }
+
+            if (Collections.frequency(message.requestCodes(), requestCode) > 1) {
+                throw new AppException(
+                        "Teilentscheidungen je Grundstück sind nur für ein Ersuchen möglich, "
+                                + "das die Nachricht höchstens einmal enthält.",
+                        List.of(new ErrorDetail("Request-Code", requestCode))
+                );
+            }
+
+            if (!group.stream().allMatch(DecisionChoice::isPartial)) {
+                throw new AppException(
+                        "Zu einem Ersuchen sind Teilentscheidungen und eine Entscheidung für alle Grundstücke "
+                                + "zugleich angegeben.",
+                        List.of(new ErrorDetail("Request-Code", requestCode))
+                );
+            }
+
+            Set<Integer> covered = new TreeSet<>();
+
+            for (DecisionChoice choice : group) {
+                for (Integer number : choice.parcels()) {
+                    if (number == null || number < 1 || number > parcelCount) {
+                        throw new AppException(
+                                "Die Nachricht enthält das angegebene Grundstück nicht.",
+                                List.of(
+                                        new ErrorDetail("Request-Code", requestCode),
+                                        new ErrorDetail("Grundstück", String.valueOf(number)),
+                                        new ErrorDetail("Grundstücke in der Nachricht", String.valueOf(parcelCount))
+                                )
+                        );
+                    }
+
+                    if (!covered.add(number)) {
+                        throw new AppException(
+                                "Für ein Grundstück ist zu demselben Ersuchen mehr als eine Entscheidung angegeben.",
+                                List.of(
+                                        new ErrorDetail("Request-Code", requestCode),
+                                        new ErrorDetail("Grundstück", String.valueOf(number))
+                                )
+                        );
+                    }
+                }
+            }
+
+            List<String> missing = new ArrayList<>();
+
+            for (int number = 1; number <= parcelCount; number++) {
+                if (!covered.contains(number)) {
+                    missing.add(String.valueOf(number));
+                }
+            }
+
+            if (!missing.isEmpty()) {
+                throw new AppException(
+                        "Die Teilentscheidungen zu einem Ersuchen decken nicht alle Grundstücke ab.",
+                        List.of(
+                                new ErrorDetail("Request-Code", requestCode),
+                                new ErrorDetail("Grundstücke ohne Entscheidung", String.join(", ", missing))
+                        )
+                );
+            }
+        }
     }
 }
