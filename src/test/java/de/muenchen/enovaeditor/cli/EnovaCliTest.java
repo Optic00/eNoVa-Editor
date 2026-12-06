@@ -333,6 +333,50 @@ class EnovaCliTest {
     }
 
     @Test
+    void partialDecisionsCombineWithPositions() throws Exception {
+        Path input = messageWithRequests("018", "018");
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--no-html", "--decision", "1:018=001@1", "--decision", "1:018=003@2", "--decision", "2:018=001"), err);
+
+        Path answer = work.resolve("ersuchen-Output-" + TestHome.TIMESTAMP + ".xml");
+        assertEquals(List.of("001", "003", "001"), decisionCodes(answer));
+
+        List<String> hints = new XPathReader().findNodes(new XmlLoader().load(answer.toFile()),
+                        "//tns:auswahl_GegenstandDerNachricht/tns:sachentscheidung/tns:hinweise_sonstige")
+                .stream().map(Node::getTextContent).toList();
+        assertTrue(hints.get(0).contains(", Ersuchen 1"), hints.get(0));
+        assertTrue(hints.get(0).endsWith("; gilt für Grundstück 1: Aberlestraße 34, 81379 München; "
+                + "Gemarkung 8694, Flurstück 306/46"), hints.get(0));
+        assertTrue(hints.get(1).contains("; gilt für Grundstück 2: Huberstraße 18"), hints.get(1));
+        assertFalse(hints.get(2).contains("gilt für"), hints.get(2));
+    }
+
+    @Test
+    void rejectedPartialDecisionsCarryAFixedCode() throws Exception {
+        Path input = messageWithRequests("018", "018");
+        String[] base = {"answer", input.toString(), "--json", "--file-number", "AZ-81", "--caseworker", "Antonia"};
+
+        assertEquals(ExitCodes.FAILED, run(concat(base,
+                new String[]{"--decision", "1:018=001@1", "--decision", "2:018=001"})));
+        assertTrue(out.contains("\"code\":\"PARCEL_MISSING\",\"requestIndex\":1"), out);
+
+        assertEquals(ExitCodes.FAILED, run(concat(base,
+                new String[]{"--decision", "1:018=001@1,3", "--decision", "2:018=001"})));
+        assertTrue(out.contains("\"code\":\"PARCEL_UNKNOWN\",\"requestIndex\":1"), out);
+
+        assertEquals(ExitCodes.FAILED, run(concat(base,
+                new String[]{"--decision", "2:018=001@1,2", "--decision", "2:018=003@2", "--decision", "1:018=001"})));
+        assertTrue(out.contains("\"code\":\"PARCEL_DUPLICATE\",\"requestIndex\":2"), out);
+
+        assertEquals(ExitCodes.FAILED, run(concat(base,
+                new String[]{"--decision", "018=001@1", "--decision", "018=003@2", "--decision", "018=001"})));
+        assertTrue(out.contains("\"code\":\"PARCEL_REQUEST_AMBIGUOUS\",\"requestIndex\":null"), out);
+
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
     void answerWithPositionsReportsWrongPositionsPrecisely() throws Exception {
         Path input = messageWithRequests("018", "018");
         String[] base = {"answer", input.toString(), "--json", "--file-number", "AZ-81", "--caseworker", "Antonia"};

@@ -840,14 +840,18 @@ public final class EnovaEditor {
     // XJustiz verweist von einer Sachentscheidung weder auf ihr Ersuchen noch auf ein Grundstück. Damit die Antwort
     // eindeutig bleibt, deckt jede Gruppe von Teilentscheidungen genau ein Ersuchen und jedes Grundstück einmal ab.
     private static void checkParcelScopes(OpenedMessage message, List<DecisionChoice> choices, int parcelCount)
-            throws AppException {
+            throws AnswerRejectedException {
 
         Map<String, List<DecisionChoice>> byRequest = choices.stream()
                 .collect(Collectors.groupingBy(
                         choice -> requestKey(message, choice), LinkedHashMap::new, Collectors.toList()));
 
-        for (List<DecisionChoice> group : byRequest.values()) {
+        for (Map.Entry<String, List<DecisionChoice>> entry : byRequest.entrySet()) {
+            List<DecisionChoice> group = entry.getValue();
             String requestCode = group.getFirst().requestCode();
+            Integer requestIndex = entry.getKey().startsWith("#")
+                    ? Integer.valueOf(entry.getKey().substring(1))
+                    : null;
 
             if (group.stream().noneMatch(DecisionChoice::isPartial)) {
                 continue;
@@ -855,7 +859,9 @@ public final class EnovaEditor {
 
             if (group.getFirst().requestIndex() == null
                     && Collections.frequency(message.requestCodes(), requestCode) > 1) {
-                throw new AppException(
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.PARCEL_REQUEST_AMBIGUOUS,
+                        requestIndex,
                         "Teilentscheidungen je Grundstück sind für ein Ersuchen, das die Nachricht mehrfach enthält, "
                                 + "nur mit Position möglich.",
                         List.of(new ErrorDetail("Request-Code", requestCode))
@@ -863,7 +869,9 @@ public final class EnovaEditor {
             }
 
             if (!group.stream().allMatch(DecisionChoice::isPartial)) {
-                throw new AppException(
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.PARCEL_SCOPE_MIXED,
+                        requestIndex,
                         "Zu einem Ersuchen sind Teilentscheidungen und eine Entscheidung für alle Grundstücke "
                                 + "zugleich angegeben.",
                         List.of(new ErrorDetail("Request-Code", requestCode))
@@ -875,7 +883,9 @@ public final class EnovaEditor {
             for (DecisionChoice choice : group) {
                 for (Integer number : choice.parcels()) {
                     if (number == null || number < 1 || number > parcelCount) {
-                        throw new AppException(
+                        throw new AnswerRejectedException(
+                                AnswerRejectedException.Reason.PARCEL_UNKNOWN,
+                                requestIndex,
                                 "Die Nachricht enthält das angegebene Grundstück nicht.",
                                 List.of(
                                         new ErrorDetail("Request-Code", requestCode),
@@ -886,7 +896,9 @@ public final class EnovaEditor {
                     }
 
                     if (!covered.add(number)) {
-                        throw new AppException(
+                        throw new AnswerRejectedException(
+                                AnswerRejectedException.Reason.PARCEL_DUPLICATE,
+                                requestIndex,
                                 "Für ein Grundstück ist zu demselben Ersuchen mehr als eine Entscheidung angegeben.",
                                 List.of(
                                         new ErrorDetail("Request-Code", requestCode),
@@ -906,7 +918,9 @@ public final class EnovaEditor {
             }
 
             if (!missing.isEmpty()) {
-                throw new AppException(
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.PARCEL_MISSING,
+                        requestIndex,
                         "Die Teilentscheidungen zu einem Ersuchen decken nicht alle Grundstücke ab.",
                         List.of(
                                 new ErrorDetail("Request-Code", requestCode),

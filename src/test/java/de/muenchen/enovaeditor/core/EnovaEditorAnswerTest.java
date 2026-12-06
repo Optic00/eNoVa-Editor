@@ -242,6 +242,21 @@ class EnovaEditorAnswerTest {
     }
 
     @Test
+    void rejectionsOfPartialDecisionsCarryAFixedCodeAndThePosition() throws Exception {
+        AnswerRejectedException mixed = assertThrows(AnswerRejectedException.class, () -> editor.writeAnswer(message,
+                request(DecisionChoice.forParcels("012", "021", 1), new DecisionChoice("012", "022"))));
+
+        assertEquals(AnswerRejectedException.Reason.PARCEL_SCOPE_MIXED, mixed.reason());
+        assertEquals(2, mixed.requestIndex());
+
+        AnswerRejectedException missing = assertThrows(AnswerRejectedException.class, () -> editor.writeAnswer(message,
+                request(DecisionChoice.forRequestAt(3, "013", "023").withParcels(2))));
+
+        assertEquals(AnswerRejectedException.Reason.PARCEL_MISSING, missing.reason());
+        assertEquals(3, missing.requestIndex());
+    }
+
+    @Test
     void namesTheMissingProperties() throws Exception {
         AppException exception = assertThrows(AppException.class,
                 () -> editor.writeAnswer(message, request(DecisionChoice.forParcels("012", "021", 2))));

@@ -21,7 +21,17 @@ public class AnswerRejectedException extends AppException {
         /** Dieselbe Position ist mehrfach beantwortet. */
         ANSWER_DUPLICATE,
         /** Ein Ersuchen der Nachricht ist nicht beantwortet, obwohl eine vollständige Antwort verlangt ist. */
-        ANSWER_MISSING
+        ANSWER_MISSING,
+        /** Eine Teilentscheidung nennt ein Grundstück, das die Nachricht nicht enthält. */
+        PARCEL_UNKNOWN,
+        /** Ein Grundstück hat zu einem Ersuchen mehr als eine Teilentscheidung. */
+        PARCEL_DUPLICATE,
+        /** Die Teilentscheidungen zu einem Ersuchen decken nicht jedes Grundstück ab. */
+        PARCEL_MISSING,
+        /** Zu einem Ersuchen stehen Teilentscheidungen neben einer Entscheidung für alle Grundstücke. */
+        PARCEL_SCOPE_MIXED,
+        /** Teilentscheidungen ohne Position zu einem Ersuchen, das die Nachricht mehrfach enthält. */
+        PARCEL_REQUEST_AMBIGUOUS
     }
 
     private final Reason reason;
