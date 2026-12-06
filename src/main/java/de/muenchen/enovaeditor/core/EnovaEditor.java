@@ -110,6 +110,11 @@ public final class EnovaEditor {
         return new EnovaEditor(home, configuration, clock, validators, validationPolicy);
     }
 
+    /** Die eingerichteten zusätzlichen Prüfungen. */
+    public List<MessageValidator> validators() {
+        return validators;
+    }
+
     public ValidationPolicy validationPolicy() {
         return validationPolicy;
     }
