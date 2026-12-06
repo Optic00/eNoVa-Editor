@@ -75,8 +75,11 @@ final class CheckCommand implements Callable<Integer> {
 
         out.println("Ersuchen:");
 
+        int position = 0;
+
         for (Request request : requests) {
-            out.println("  " + request.code() + "  " + request.label());
+            position++;
+            out.println("  " + position + ". " + request.code() + "  " + request.label());
             out.println("       Zulässige Entscheidungen: " + request.allowedDecisions().stream()
                     .map(CodelistEntry::code)
                     .collect(Collectors.joining(", ")));
@@ -110,7 +113,10 @@ final class CheckCommand implements Callable<Integer> {
 
         List<Object> requests = new ArrayList<>();
 
+        int position = 0;
+
         for (Request request : checkedRequests) {
+            position++;
             List<Object> allowedDecisions = new ArrayList<>();
 
             for (CodelistEntry decision : request.allowedDecisions()) {
@@ -121,6 +127,7 @@ final class CheckCommand implements Callable<Integer> {
             }
 
             Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("index", position);
             entry.put("code", request.code());
             entry.put("label", request.label());
             entry.put("allowedDecisions", allowedDecisions);

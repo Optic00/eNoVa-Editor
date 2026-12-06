@@ -13,6 +13,8 @@ public class ErsuchenSachentscheidungReader {
 
     private static final String REQUEST_CODE_XPATH = "tns:ersuchenSachentscheidung/code";
 
+    private static final String REQUEST_NOTE_XPATH = "tns:hinweise_sonstige";
+
     private final XPathReader xpathReader = new XPathReader();
 
     public List<Node> read(Document document) throws AppException {
@@ -37,6 +39,20 @@ public class ErsuchenSachentscheidungReader {
                             "XPath-Ausdruck",
                             REQUEST_CODE_XPATH
                     )),
+                    exception
+            );
+        }
+    }
+
+    /** @return der Hinweis zum Ersuchen, {@code null} wenn keiner angegeben ist */
+    public String readRequestNote(Node request) throws AppException {
+        try {
+            String note = xpathReader.readValue(request, REQUEST_NOTE_XPATH);
+            return note == null || note.isBlank() ? null : note.strip();
+        } catch (XPathExpressionException exception) {
+            throw new AppException(
+                    "Der Hinweis zum Ersuchen um Sachentscheidung konnte nicht gelesen werden.",
+                    List.of(new ErrorDetail("XPath-Ausdruck", REQUEST_NOTE_XPATH)),
                     exception
             );
         }

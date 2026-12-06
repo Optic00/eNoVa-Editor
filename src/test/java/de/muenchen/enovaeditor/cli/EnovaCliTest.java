@@ -82,7 +82,7 @@ class EnovaCliTest {
 
         assertTrue(out.contains("Datei: " + input), out);
         assertTrue(out.contains("Aufteilbar: "), out);
-        assertTrue(out.contains("  011  "), out);
+        assertTrue(out.contains("  1. 011  "), out);
         assertTrue(out.contains("Zulässige Entscheidungen: 019, 020, 031, 032, 033"), out);
         assertTrue(out.contains("Prüfung der Nachricht: nicht durchgeführt"), out);
         assertEquals("", err);
@@ -222,6 +222,44 @@ class EnovaCliTest {
                 "--file-number", "AZ-81", "--caseworker", "Antonia",
                 "--decision", "011=019", "--decision", "012=021", "--decision", "011=020"));
         assertEquals(List.of("019", "021", "020"), decisionCodes(work.resolve("ersuchen-Output-" + TestHome.TIMESTAMP + ".xml")));
+    }
+
+    @Test
+    void answerWithPositionsAnswersARepeatedRequestTwice() throws Exception {
+        Path input = messageWithRequests("018", "018", "011");
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--json", "--no-html",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "2:018=003", "--decision", "1:018=001", "--omit", "3:011"));
+
+        assertTrue(out.contains("\"status\":\"ok\""), out);
+        assertEquals(List.of("001", "003"), decisionCodes(work.resolve("ersuchen-Output-" + TestHome.TIMESTAMP + ".xml")));
+    }
+
+    @Test
+    void answerWithPositionsReportsAMissingRequestWithCodeAndPosition() throws Exception {
+        Path input = messageWithRequests("018", "018");
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(), "--json",
+                "--file-number", "AZ-81", "--caseworker", "Antonia", "--decision", "1:018=001"));
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("\"code\":\"ANSWER_MISSING\",\"requestIndex\":2"), out);
+        assertEquals(List.of(input), filesInWork());
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "1:018=001", "--decision", "2:011=019"));
+
+        assertTrue(err.contains("Fehlercode: ANSWER_MISMATCH"), err);
+        assertEquals(List.of(input), filesInWork());
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "1:018=001", "--decision", "018=003"));
+
+        assertTrue(err.contains("braucht jedes Ersuchen der Nachricht eine Position"), err);
+        assertEquals(List.of(input), filesInWork());
     }
 
     @Test
@@ -394,7 +432,7 @@ class EnovaCliTest {
         assertTrue(out.contains("\"flurstueckCount\":3,\"splittable\":true,"
                 + "\"split\":{\"fileCount\":4,\"weitereRechteCount\":5}"), out);
         assertTrue(out.contains("\"preview\":" + json(preview)), out);
-        assertTrue(out.contains("\"requests\":[{\"code\":\""), out);
+        assertTrue(out.contains("\"requests\":[{\"index\":1,\"code\":\""), out);
         assertTrue(out.contains("\"allowedDecisions\":[{\"code\":\""), out);
         assertTrue(out.contains("\"validation\":{\"status\":\"NOT_CHECKED\",\"findings\":[],\"problem\":null}"), out);
         assertEquals("", err);
