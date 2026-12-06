@@ -3,7 +3,7 @@
 Hält die Antworten eines beliebigen Systems auf synthetische Ersuchen um Sachentscheidung
 gegen ein festes Soll und gegen die Münchner CLI (`eNoVA-editor-cli … --json`). München
 dient dabei als zweite Meinung, nicht als Wahrheit: Das Soll steht in den Fällen, bekannte
-Münchner Lücken in [`bekannte-luecken.json`](bekannte-luecken.json).
+Münchner Lücken je geprüftem Stand in [`bekannte-luecken/`](bekannte-luecken/).
 
 Nur Python-Standardbibliothek (3.10+). `lxml` wird nur für die optionale Schemaprüfung mit
 `--xsd` gebraucht, `jsonschema` nur für einen Test.

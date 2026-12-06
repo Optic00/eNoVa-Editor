@@ -118,7 +118,7 @@ def seite_bewerten(name: str, ordner: Path, fall_ordner: Path, soll: dict, xsd: 
             seite.bekannt = luecke["reason"]
     elif luecke:
         seite.notes.append("Als bekannte Lücke geführt, verhält sich aber wie Soll: Eintrag in "
-                           "bekannte-luecken.json prüfen und entfernen.")
+                           "der Lückendatei (--bekannt) prüfen und entfernen.")
         seite.geschlossen = True
     return seite
 
