@@ -2,6 +2,8 @@ package de.muenchen.enovaeditor.cli;
 
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
 import de.muenchen.enovaeditor.core.AnswerRequest;
+import de.muenchen.enovaeditor.core.AttachedFile;
+import de.muenchen.enovaeditor.core.Attachment;
 import de.muenchen.enovaeditor.core.CaseworkerContacts;
 import de.muenchen.enovaeditor.core.DecisionChoice;
 import de.muenchen.enovaeditor.core.EnovaEditor;
@@ -9,6 +11,7 @@ import de.muenchen.enovaeditor.core.OpenedMessage;
 import de.muenchen.enovaeditor.core.SavedAnswer;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
+import picocli.CommandLine.ArgGroup;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
 import picocli.CommandLine.Parameters;
@@ -61,6 +64,33 @@ final class AnswerCommand implements Callable<Integer> {
                     + "bei einem mehrfach enthaltenen Ersuchen alle Vorkommen.")
     private List<String> omitted = new ArrayList<>();
 
+    @ArgGroup(exclusive = false, multiplicity = "0..*", heading = "%nAnlagen:%n")
+    private List<AttachmentOptions> attachments = new ArrayList<>();
+
+    static final class AttachmentOptions {
+
+        @Option(names = "--attachment", required = true, paramLabel = "DATEI",
+                description = "Datei, die als weiteres Dokument in die Antwort aufgenommen wird, zum Beispiel "
+                        + "der Bescheid als PDF. Sie wird nicht kopiert; sie gehört unter ihrem Namen zur Antwort.")
+        private Path file;
+
+        @Option(names = "--attachment-sha256", paramLabel = "HEX",
+                description = "Erwarteter SHA-256 der vorangehenden Anlage. Passt er nicht, wird nichts gespeichert.")
+        private String sha256;
+
+        @Option(names = "--attachment-class", paramLabel = "CODE",
+                description = "Dokumentklasse der vorangehenden Anlage (GDS.Dokumentklasse), Standard 017 Bescheid.")
+        private String documentClass;
+
+        @Option(names = "--attachment-type", paramLabel = "CODE",
+                description = "Dokumenttyp der vorangehenden Anlage (GDS.Dokumenttyp), Standard 105.")
+        private String documentType;
+
+        Attachment toAttachment() {
+            return new Attachment(file.toAbsolutePath().normalize(), sha256, documentClass, documentType);
+        }
+    }
+
     @Option(names = "--no-html",
             description = "Erzeugt keine HTML-Ansicht der Antwort.")
     private boolean noHtml;
@@ -85,13 +115,17 @@ final class AnswerCommand implements Callable<Integer> {
                 selectCaseworker(contacts).name(),
                 contacts.file(),
                 choices
-        ));
+        ).withAttachments(attachments.stream().map(AttachmentOptions::toAttachment).toList()));
 
         if (cli.json()) {
             return printJson(editor, message, answer);
         }
 
         out.println("Antwort: " + answer.xmlPath());
+
+        for (AttachedFile attached : answer.attachments()) {
+            out.println("Anlage: " + attached.fileName() + " (SHA-256 " + attached.sha256() + ")");
+        }
         cli.printValidation("der Antwort", answer.validation());
 
         if (noHtml) {
@@ -135,6 +169,7 @@ final class AnswerCommand implements Callable<Integer> {
         result.put("answer", answer.xmlPath().toString());
         result.put("html", html == null ? null : html.toString());
         result.put("validation", JsonResults.validation(answer.validation()));
+        result.put("attachments", JsonResults.attachments(answer.attachments()));
 
         if (htmlProblem != null) {
             result.put("error", JsonResults.error(htmlProblem));
