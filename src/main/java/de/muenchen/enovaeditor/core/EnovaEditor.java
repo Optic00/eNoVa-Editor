@@ -219,6 +219,8 @@ public final class EnovaEditor {
 
         Document answerDocument = answerTransformer.transform(message.document(), parameters);
 
+        requireMessageId(answerDocument, messageId);
+
         OutputPathUtil.OutputPaths outputPaths =
                 OutputPathUtil.createOutputPaths(message.path(), "Output", clock);
 
@@ -449,5 +451,21 @@ public final class EnovaEditor {
         }
 
         return decisions;
+    }
+
+    // Das Ergebnis meldet die Nachrichten-ID; sie muss dann auch in der Antwort stehen.
+    private static void requireMessageId(Document answer, String messageId) throws AppException {
+        var ids = answer.getElementsByTagNameNS("http://www.xjustiz.de", "eigeneNachrichtenID");
+
+        for (int i = 0; i < ids.getLength(); i++) {
+            if (messageId.equals(ids.item(i).getTextContent().strip())) {
+                return;
+            }
+        }
+
+        throw new AppException(
+                "Die Nachrichten-ID konnte nicht in die Antwort übernommen werden.",
+                List.of(new ErrorDetail("Nachrichten-ID", messageId))
+        );
     }
 }
