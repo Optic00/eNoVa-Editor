@@ -3,7 +3,6 @@ package de.muenchen.enovaeditor.template;
 import de.muenchen.enovaeditor.codelist.CodelistConfig;
 import de.muenchen.enovaeditor.codelist.CodelistDefinition;
 import de.muenchen.enovaeditor.codelist.GenericodeReader;
-import de.muenchen.enovaeditor.config.ApplicationPaths;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.xml.XPathReader;
@@ -24,6 +23,17 @@ public class XPathTemplateRenderer {
     private static final Pattern XPATH_PLACEHOLDER = Pattern.compile("\\{\\{xpath:(.+?)}}", Pattern.DOTALL);
     private static final Pattern CODELIST_PLACEHOLDER = Pattern.compile("\\{\\{codelist:([\\w.-]+)\\s+xpath:(.+?)}}", Pattern.DOTALL);
     private final XPathReader xpathReader = new XPathReader();
+
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    private final Path applicationDirectory;
+
+    public XPathTemplateRenderer() {
+        this(null);
+    }
+
+    public XPathTemplateRenderer(Path applicationDirectory) {
+        this.applicationDirectory = applicationDirectory;
+    }
 
     public String render(TemplateSource template, Document document) throws AppException {
 
@@ -189,7 +199,7 @@ public class XPathTemplateRenderer {
         CodelistConfig config;
 
         try {
-            config = new CodelistConfig();
+            config = new CodelistConfig(applicationDirectory);
         } catch (AppException exception) {
             throw addTemplateContext(exception, source, null);
         }
@@ -222,10 +232,7 @@ public class XPathTemplateRenderer {
             try {
                 CodelistDefinition definition = config.get(codelistName);
 
-                Path file = ApplicationPaths
-                        .getApplicationDirectory()
-                        .resolve("codelists")
-                        .resolve(definition.file());
+                Path file = config.codelistFile(definition);
 
                 value = reader.resolve(file, definition, keyValue);
             } catch (AppException exception) {

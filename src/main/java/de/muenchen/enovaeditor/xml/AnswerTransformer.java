@@ -25,8 +25,19 @@ public class AnswerTransformer {
     // Fehler mit diesem Namensraum löst answer-transform.xsl gezielt aus, ihr Text ist für Anwender gedacht.
     private static final String ENOVA_ERROR_NAMESPACE = "urn:enova-editor";
 
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    private final Path applicationDirectory;
+
+    public AnswerTransformer() {
+        this(null);
+    }
+
+    public AnswerTransformer(Path applicationDirectory) {
+        this.applicationDirectory = applicationDirectory;
+    }
+
     public Document transform(Document document, AnswerParameters parameters) throws AppException {
-        Path xsltPath = ApplicationFileUtil.resolveReadableFile(RULE_FILE);
+        Path xsltPath = ApplicationFileUtil.resolveReadableFile(applicationDirectory, RULE_FILE);
 
         StreamSource xsltSource = new StreamSource(xsltPath.toFile());
 

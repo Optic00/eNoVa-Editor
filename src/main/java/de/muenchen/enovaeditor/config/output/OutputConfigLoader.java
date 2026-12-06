@@ -17,9 +17,20 @@ public class OutputConfigLoader {
 
     private final XmlLoader xmlLoader = new XmlLoader();
 
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    private final Path applicationDirectory;
+
+    public OutputConfigLoader() {
+        this(null);
+    }
+
+    public OutputConfigLoader(Path applicationDirectory) {
+        this.applicationDirectory = applicationDirectory;
+    }
+
     public LineEnding loadLineEnding() throws AppException {
 
-        Path configFile = ApplicationFileUtil.resolveReadableFile(CONFIG_FILE);
+        Path configFile = ApplicationFileUtil.resolveReadableFile(applicationDirectory, CONFIG_FILE);
 
         Document document = xmlLoader.load(configFile.toFile());
 

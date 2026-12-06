@@ -1,6 +1,7 @@
 package de.muenchen.enovaeditor.util;
 
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 
@@ -24,7 +25,16 @@ public final class OutputPathUtil {
             String fileNameSuffix,
             String extension
     ) {
-        Path basePath = createOutputBasePath(inputPath, fileNameSuffix);
+        return createOutputPath(inputPath, fileNameSuffix, extension, Clock.systemDefaultZone());
+    }
+
+    public static Path createOutputPath(
+            Path inputPath,
+            String fileNameSuffix,
+            String extension,
+            Clock clock
+    ) {
+        Path basePath = createOutputBasePath(inputPath, fileNameSuffix, clock);
 
         return basePath.resolveSibling(
                 basePath.getFileName() + extension
@@ -35,7 +45,15 @@ public final class OutputPathUtil {
             Path inputPath,
             String fileNameSuffix
     ) {
-        Path basePath = createOutputBasePath(inputPath, fileNameSuffix);
+        return createOutputPaths(inputPath, fileNameSuffix, Clock.systemDefaultZone());
+    }
+
+    public static OutputPaths createOutputPaths(
+            Path inputPath,
+            String fileNameSuffix,
+            Clock clock
+    ) {
+        Path basePath = createOutputBasePath(inputPath, fileNameSuffix, clock);
 
         Path xmlPath = basePath.resolveSibling(
                 basePath.getFileName() + ".xml"
@@ -50,7 +68,8 @@ public final class OutputPathUtil {
 
     private static Path createOutputBasePath(
             Path inputPath,
-            String fileNameSuffix
+            String fileNameSuffix,
+            Clock clock
     ) {
         Path normalizedInputPath = inputPath.toAbsolutePath().normalize();
 
@@ -60,7 +79,7 @@ public final class OutputPathUtil {
 
         String baseName = removeFileExtension(inputFileName);
 
-        String timestamp = LocalDateTime.now().format(TIMESTAMP_FORMAT);
+        String timestamp = LocalDateTime.now(clock).format(TIMESTAMP_FORMAT);
 
         String suffixPart = fileNameSuffix.isBlank()
                 ? ""
