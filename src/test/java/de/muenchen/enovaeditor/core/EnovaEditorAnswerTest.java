@@ -8,10 +8,14 @@ import de.muenchen.enovaeditor.xml.XPathReader;
 import de.muenchen.enovaeditor.xml.XmlLoader;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.api.io.TempDir;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
+import javax.xml.XMLConstants;
+import javax.xml.transform.stream.StreamSource;
+import javax.xml.validation.SchemaFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -171,6 +175,117 @@ class EnovaEditorAnswerTest {
         Document saved = new XmlLoader().load(answer.xmlPath().toFile());
 
         assertEquals(List.of("019", "021", "020"), texts(saved, DECISIONS_XPATH + "/tns:sachentscheidung/code"));
+    }
+
+    @Test
+    void listsTheAffectedPropertiesByPosition() throws Exception {
+        assertEquals(
+                List.of(
+                        new Parcel(1, "Aberlestraße 34, 81379 München; Gemarkung 8694, Flurstück 306/46"),
+                        new Parcel(2, "Huberstraße 18, 81377 München; Gemarkung 8685, Flurstück 306/46; "
+                                + "Gemarkung 8685, Flurstück 307")
+                ),
+                editor.parcels(message)
+        );
+    }
+
+    @Test
+    void partialDecisionsBecomeSeparateDecisionsNamingTheirProperties() throws Exception {
+        SavedAnswer answer = editor.writeAnswer(message, request(
+                new DecisionChoice("011", "019"),
+                DecisionChoice.forParcels("012", "021", 1),
+                DecisionChoice.forParcels("012", "022", 2),
+                new DecisionChoice("013", "023")));
+
+        Document saved = new XmlLoader().load(answer.xmlPath().toFile());
+        String label = "Antwort auf die Frage: " + editor.configuration().requestLabel("012") + " (012)";
+
+        assertEquals(List.of("019", "021", "022", "023"), texts(saved, DECISIONS_XPATH + "/tns:sachentscheidung/code"));
+        assertEquals(
+                List.of(
+                        label + "; gilt für Grundstück 1: Aberlestraße 34, 81379 München; Gemarkung 8694, Flurstück 306/46",
+                        label + "; gilt für Grundstück 2: Huberstraße 18, 81377 München; Gemarkung 8685, Flurstück 306/46; "
+                                + "Gemarkung 8685, Flurstück 307"
+                ),
+                texts(saved, DECISIONS_XPATH + "/tns:hinweise_sonstige").subList(1, 3)
+        );
+    }
+
+    @Test
+    void onePartialDecisionMayCoverSeveralProperties() throws Exception {
+        SavedAnswer answer = editor.writeAnswer(message, request(DecisionChoice.forParcels("011", "019", 2, 1)));
+
+        Document saved = new XmlLoader().load(answer.xmlPath().toFile());
+
+        assertEquals(List.of("019"), texts(saved, DECISIONS_XPATH + "/tns:sachentscheidung/code"));
+        assertTrue(texts(saved, DECISIONS_XPATH + "/tns:hinweise_sonstige").getFirst()
+                .endsWith("; gilt für Grundstück 2: Huberstraße 18, 81377 München; Gemarkung 8685, Flurstück 306/46; "
+                        + "Gemarkung 8685, Flurstück 307; Grundstück 1: Aberlestraße 34, 81379 München; "
+                        + "Gemarkung 8694, Flurstück 306/46"));
+    }
+
+    @Test
+    void rejectsPartialDecisionsThatDoNotCoverEveryPropertyExactlyOnce() throws Exception {
+        assertMessage("Die Teilentscheidungen zu einem Ersuchen decken nicht alle Grundstücke ab.",
+                request(DecisionChoice.forParcels("012", "021", 1)));
+        assertMessage("Für ein Grundstück ist zu demselben Ersuchen mehr als eine Entscheidung angegeben.",
+                request(DecisionChoice.forParcels("012", "021", 1, 2), DecisionChoice.forParcels("012", "022", 2)));
+        assertMessage("Die Nachricht enthält das angegebene Grundstück nicht.",
+                request(DecisionChoice.forParcels("012", "021", 1, 3)));
+        assertMessage("Die Nachricht enthält das angegebene Grundstück nicht.",
+                request(DecisionChoice.forParcels("012", "021", 0)));
+        assertMessage("Zu einem Ersuchen sind Teilentscheidungen und eine Entscheidung für alle Grundstücke zugleich "
+                        + "angegeben.",
+                request(DecisionChoice.forParcels("012", "021", 1), new DecisionChoice("012", "022")));
+
+        assertOnlyTheMessageExists();
+    }
+
+    @Test
+    void namesTheMissingProperties() throws Exception {
+        AppException exception = assertThrows(AppException.class,
+                () -> editor.writeAnswer(message, request(DecisionChoice.forParcels("012", "021", 2))));
+
+        assertEquals(
+                List.of(new ErrorDetail("Request-Code", "012"), new ErrorDetail("Grundstücke ohne Entscheidung", "1")),
+                exception.details()
+        );
+    }
+
+    @Test
+    void rejectsPartialDecisionsForARepeatedRequest() throws Exception {
+        Path repeated = work.resolve("wiederholt.xml");
+        Files.writeString(repeated, Files.readString(message.path()).replace("<code>013</code>", "<code>012</code>"));
+        OpenedMessage repeatedMessage = editor.open(repeated);
+
+        AppException exception = assertThrows(AppException.class, () -> editor.writeAnswer(repeatedMessage, request(
+                DecisionChoice.forParcels("012", "021", 1),
+                DecisionChoice.forParcels("012", "022", 2))));
+
+        assertEquals(
+                "Teilentscheidungen je Grundstück sind für ein Ersuchen, das die Nachricht mehrfach enthält, "
+                        + "nur mit Position möglich.",
+                exception.getMessage()
+        );
+    }
+
+    /**
+     * Prüft die Antwort mit Teilentscheidungen gegen das echte XJustiz-Schema, wenn die Umgebungsvariable
+     * {@code XJUSTIZ_SCHEMA} auf {@code xjustiz_2900_dabag_3_3.xsd} eines entpackten Schemasatzes zeigt.
+     */
+    @Test
+    @EnabledIfEnvironmentVariable(named = "XJUSTIZ_SCHEMA", matches = ".+")
+    void answerWithPartialDecisionsMatchesTheXJustizSchema() throws Exception {
+        SavedAnswer answer = editor.writeAnswer(message, request(
+                DecisionChoice.forParcels("011", "019", 1),
+                DecisionChoice.forParcels("011", "020", 2),
+                new DecisionChoice("012", "021"),
+                new DecisionChoice("013", "023")));
+
+        SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                .newSchema(Path.of(System.getenv("XJUSTIZ_SCHEMA")).toFile())
+                .newValidator()
+                .validate(new StreamSource(answer.xmlPath().toFile()));
     }
 
     private AnswerRequest request(DecisionChoice... decisions) {
