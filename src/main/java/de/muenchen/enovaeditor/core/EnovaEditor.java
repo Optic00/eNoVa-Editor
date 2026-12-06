@@ -20,7 +20,6 @@ import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -226,16 +225,9 @@ public final class EnovaEditor {
         OutputPathUtil.OutputPaths outputPaths =
                 OutputPathUtil.createOutputPaths(message.path(), "Output", clock);
 
-        xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
-
-        // Scheitert ein Schritt nach dem Schreiben, bleibt keine Datei zurück: Ein Fehler heißt „nichts gespeichert“.
-        String sha256;
-        try {
-            sha256 = FileHashes.sha256(outputPaths.xmlPath());
-        } catch (AppException | RuntimeException exception) {
-            deleteQuietly(outputPaths.xmlPath(), exception);
-            throw exception;
-        }
+        // Der Hash stammt aus den geschriebenen Bytes, berechnet vor dem Veröffentlichen; nach dem Schreiben
+        // folgt kein Schritt mehr, der scheitern kann. Eine bestehende Datei wird nie ersetzt.
+        String sha256 = xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
 
         return new SavedAnswer(
                 answerDocument,
@@ -494,13 +486,5 @@ public final class EnovaEditor {
                 "Der Erstellungszeitpunkt konnte nicht in die Antwort übernommen werden.",
                 List.of(new ErrorDetail("Erstellungszeitpunkt", createdAt))
         );
-    }
-
-    private static void deleteQuietly(Path file, Exception cause) {
-        try {
-            Files.deleteIfExists(file);
-        } catch (java.io.IOException exception) {
-            cause.addSuppressed(exception);
-        }
     }
 }
