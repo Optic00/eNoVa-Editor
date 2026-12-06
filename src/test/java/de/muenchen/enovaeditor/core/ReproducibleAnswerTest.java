@@ -69,6 +69,26 @@ class ReproducibleAnswerTest {
     }
 
     @Test
+    void headerFieldsMissingInTheRequestAreCompletedWithoutEmptyElements() throws Exception {
+        EditorHome home = TestHome.create(tempDir);
+        EnovaEditor editor = EnovaEditor.load(home, TestHome.CLOCK);
+        Path input = TestHome.copyDemoMessage(MESSAGE, tempDir.resolve("a"));
+        Files.writeString(input, Files.readString(input)
+                .replaceFirst("<tns:erstellungszeitpunkt>[^<]*</tns:erstellungszeitpunkt>", "")
+                .replaceFirst("<tns:eigeneNachrichtenID>[^<]*</tns:eigeneNachrichtenID>", ""));
+
+        SavedAnswer answer = editor.writeAnswer(editor.open(input), request(home).withIdentity(MESSAGE_ID, CREATED_AT));
+        Document saved = new XmlLoader().load(answer.xmlPath().toFile());
+        XPathReader xpath = new XPathReader();
+
+        assertEquals("2026-12-06T12:00:00+01:00",
+                xpath.findNodes(saved, "//tns:nachrichtenkopf/*[1][self::tns:erstellungszeitpunkt]")
+                        .getFirst().getTextContent().strip());
+        // Ohne ID im Ersuchen gibt es keine fremde Nachrichten-ID; ein leeres Element lehnt das Schema ab.
+        assertEquals(0, xpath.findNodes(saved, "//tns:empfaenger/tns:fremdeNachrichtenID").size());
+    }
+
+    @Test
     void messageIdIsAddedWhenTheRequestHasNone() throws Exception {
         EditorHome home = TestHome.create(tempDir);
         EnovaEditor editor = EnovaEditor.load(home, TestHome.CLOCK);

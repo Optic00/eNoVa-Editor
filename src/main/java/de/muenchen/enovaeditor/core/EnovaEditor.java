@@ -269,6 +269,7 @@ public final class EnovaEditor {
         Document answerDocument = answerTransformer.transform(message.document(), parameters);
 
         requireMessageId(answerDocument, messageId);
+        requireCreatedAt(answerDocument, parameters.createdAt());
 
         requireUnusedFileNames(answerDocument, attachments);
 
@@ -292,6 +293,15 @@ public final class EnovaEditor {
 
         xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
 
+        // Scheitert ein Schritt nach dem Schreiben, bleibt keine Datei zurück: Ein Fehler heißt „nichts gespeichert“.
+        String sha256;
+        try {
+            sha256 = FileHashes.sha256(outputPaths.xmlPath());
+        } catch (AppException | RuntimeException exception) {
+            deleteQuietly(outputPaths.xmlPath(), exception);
+            throw exception;
+        }
+
         return new SavedAnswer(
                 answerDocument,
                 outputPaths.xmlPath(),
@@ -299,7 +309,7 @@ public final class EnovaEditor {
                 validation,
                 messageId,
                 createdAt,
-                FileHashes.sha256(outputPaths.xmlPath()),
+                sha256,
                 attachments
         );
     }
@@ -747,6 +757,30 @@ public final class EnovaEditor {
                         List.of(new ErrorDetail("Dateiname", attachment.fileName()))
                 );
             }
+        }
+    }
+
+    // Wie die Nachrichten-ID muss auch der gemeldete Erstellungszeitpunkt in der Antwort stehen.
+    private static void requireCreatedAt(Document answer, String createdAt) throws AppException {
+        var times = answer.getElementsByTagNameNS("http://www.xjustiz.de", "erstellungszeitpunkt");
+
+        for (int i = 0; i < times.getLength(); i++) {
+            if (createdAt.equals(times.item(i).getTextContent().strip())) {
+                return;
+            }
+        }
+
+        throw new AppException(
+                "Der Erstellungszeitpunkt konnte nicht in die Antwort übernommen werden.",
+                List.of(new ErrorDetail("Erstellungszeitpunkt", createdAt))
+        );
+    }
+
+    private static void deleteQuietly(Path file, Exception cause) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (java.io.IOException exception) {
+            cause.addSuppressed(exception);
         }
     }
 }
