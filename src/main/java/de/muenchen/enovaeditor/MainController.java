@@ -6,22 +6,19 @@ import de.muenchen.enovaeditor.config.ApplicationPaths;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerConfigLoader;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerDialog;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
-import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
-import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.config.state.EditorStateStore;
+import de.muenchen.enovaeditor.core.AnswerRequest;
+import de.muenchen.enovaeditor.core.DecisionChoice;
 import de.muenchen.enovaeditor.core.EditorConfiguration;
 import de.muenchen.enovaeditor.core.EditorHome;
 import de.muenchen.enovaeditor.core.EnovaEditor;
 import de.muenchen.enovaeditor.core.OpenedMessage;
 import de.muenchen.enovaeditor.core.Request;
+import de.muenchen.enovaeditor.core.SavedAnswer;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.error.ProblemDialog;
 import de.muenchen.enovaeditor.help.HelpLink;
-import de.muenchen.enovaeditor.template.HtmlWriter;
-import de.muenchen.enovaeditor.template.TemplateLoader;
-import de.muenchen.enovaeditor.template.TemplateSource;
-import de.muenchen.enovaeditor.template.XPathTemplateRenderer;
 import de.muenchen.enovaeditor.util.OutputPathUtil;
 import de.muenchen.enovaeditor.xml.*;
 import javafx.beans.binding.Bindings;
@@ -49,7 +46,6 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -61,13 +57,8 @@ public class MainController {
 
     private final BrowserOpener browserOpener = new BrowserOpener();
     private final ErsuchenSachentscheidungChecker checker = new ErsuchenSachentscheidungChecker();
-    private final TemplateLoader templateLoader = new TemplateLoader();
-    private final XPathTemplateRenderer templateRenderer = new XPathTemplateRenderer();
-    private final HtmlWriter htmlWriter = new HtmlWriter();
-    private final AnswerTransformer answerTransformer = new AnswerTransformer();
     private final XmlWriter xmlWriter = new XmlWriter();
     private final CaseworkerConfigLoader caseworkerConfigLoader = new CaseworkerConfigLoader();
-    private final ManufacturerInfoLoader manufacturerInfoLoader = new ManufacturerInfoLoader();
     private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
     private final EditorStateStore editorStateStore = new EditorStateStore();
 
@@ -225,28 +216,21 @@ public class MainController {
 
     @FXML
     protected void onGenerateAnswer() {
-        Document answerDocument;
-        OutputPathUtil.OutputPaths outputPaths;
+        SavedAnswer answer;
 
         try {
-            Document inputDocument = openedMessage.get().document();
-
-            ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
-
             CaseworkerEntry selectedCaseworker = caseworkerComboBox.getValue();
 
-            List<DecisionAnswer> decisions = decisionRows.stream()
-                    .map(row -> new DecisionAnswer(
+            List<DecisionChoice> decisions = decisionRows.stream()
+                    .map(row -> new DecisionChoice(
                             row.requestCode(),
-                            configuration.requestLabel(row.requestCode()),
                             row.decisionComboBox().getValue().code()))
                     .toList();
 
-            AnswerParameters parameters = new AnswerParameters(fileNumber.getText(), UUID.randomUUID().toString(), manufacturerInfo, selectedCaseworker.name(), caseworkersFile.toUri().toString(), decisions);
-
-            answerDocument = answerTransformer.transform(inputDocument, parameters);
-            outputPaths = OutputPathUtil.createOutputPaths(openedMessage.get().path(), "Output");
-            xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
+            answer = editor.writeAnswer(
+                    openedMessage.get(),
+                    new AnswerRequest(fileNumber.getText(), selectedCaseworker.name(), caseworkersFile, decisions)
+            );
         } catch (Exception exception) {
             ProblemDialog.show(
                     Alert.AlertType.ERROR,
@@ -261,18 +245,14 @@ public class MainController {
         Path outputHtml;
 
         try {
-            TemplateSource outputTemplate = templateLoader.loadOutputTemplate();
-
-            String renderedOutputHtml = templateRenderer.render(outputTemplate, answerDocument);
-
-            outputHtml = htmlWriter.write(renderedOutputHtml, outputPaths.htmlPath());
+            outputHtml = editor.writeAnswerPreview(answer);
         } catch (Exception exception) {
             ProblemDialog.show(
                     Alert.AlertType.WARNING,
                     "Antwort gespeichert – HTML-Ansicht fehlgeschlagen",
                     "Die Antwort-XML wurde erfolgreich gespeichert. Die HTML-Ansicht konnte nicht erstellt werden.",
                     exception,
-                    List.of(new ErrorDetail("Gespeicherte XML-Datei", outputPaths.xmlPath().toString()))
+                    List.of(new ErrorDetail("Gespeicherte XML-Datei", answer.xmlPath().toString()))
             );
             return;
         }
@@ -281,7 +261,7 @@ public class MainController {
                 outputHtml,
                 "Antwort-XML und HTML-Ansicht wurden gespeichert. Öffnen Sie die HTML-Datei bei Bedarf manuell.",
                 List.of(
-                        new ErrorDetail("Gespeicherte XML-Datei", outputPaths.xmlPath().toString()),
+                        new ErrorDetail("Gespeicherte XML-Datei", answer.xmlPath().toString()),
                         new ErrorDetail("HTML-Datei", outputHtml.toString())
                 )
         );

@@ -1,23 +1,33 @@
 package de.muenchen.enovaeditor.core;
 
+import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
+import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.error.AppException;
+import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.template.HtmlWriter;
 import de.muenchen.enovaeditor.template.TemplateLoader;
 import de.muenchen.enovaeditor.template.TemplateSource;
 import de.muenchen.enovaeditor.template.XPathTemplateRenderer;
 import de.muenchen.enovaeditor.util.OutputPathUtil;
+import de.muenchen.enovaeditor.xml.AnswerParameters;
+import de.muenchen.enovaeditor.xml.AnswerTransformer;
+import de.muenchen.enovaeditor.xml.DecisionAnswer;
 import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungChecker;
 import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungReader;
 import de.muenchen.enovaeditor.xml.FlurstueckSplitter;
 import de.muenchen.enovaeditor.xml.XmlLoader;
+import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * Die Fachlogik des Editors ohne Oberfläche: Nachrichten öffnen und prüfen,
@@ -37,8 +47,11 @@ public final class EnovaEditor {
     private final ErsuchenSachentscheidungReader requestReader = new ErsuchenSachentscheidungReader();
     private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
     private final HtmlWriter htmlWriter = new HtmlWriter();
+    private final ManufacturerInfoLoader manufacturerInfoLoader = new ManufacturerInfoLoader();
     private final TemplateLoader templateLoader;
     private final XPathTemplateRenderer templateRenderer;
+    private final AnswerTransformer answerTransformer;
+    private final XmlWriter xmlWriter;
 
     private EnovaEditor(EditorHome home, EditorConfiguration configuration, Clock clock) {
         this.home = home;
@@ -46,6 +59,8 @@ public final class EnovaEditor {
         this.clock = clock;
         this.templateLoader = new TemplateLoader(home.applicationDirectory());
         this.templateRenderer = new XPathTemplateRenderer(home.applicationDirectory());
+        this.answerTransformer = new AnswerTransformer(home.applicationDirectory());
+        this.xmlWriter = new XmlWriter(home.applicationDirectory());
     }
 
     /** Lädt die Startkonfiguration aus dem Programmverzeichnis. */
@@ -140,5 +155,112 @@ public final class EnovaEditor {
                 configuration.requestLabel(requestCode),
                 configuration.allowedDecisions(requestCode)
         );
+    }
+
+    /**
+     * Erzeugt die Antwort und speichert sie neben der Eingabedatei.
+     * Die Antwort enthält genau die angegebenen Entscheidungen, auch wenn die Nachricht
+     * weitere oder andere Ersuchen enthält.
+     */
+    public SavedAnswer writeAnswer(OpenedMessage message, AnswerRequest request) throws AppException {
+        Objects.requireNonNull(message, "message");
+        Objects.requireNonNull(request, "request");
+
+        List<DecisionAnswer> decisions = checkedDecisions(request);
+
+        ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
+
+        AnswerParameters parameters = new AnswerParameters(
+                request.fileNumber(),
+                UUID.randomUUID().toString(),
+                manufacturerInfo,
+                request.caseworkerName(),
+                request.caseworkersFile().toUri().toString(),
+                decisions
+        );
+
+        Document answerDocument = answerTransformer.transform(message.document(), parameters);
+
+        OutputPathUtil.OutputPaths outputPaths =
+                OutputPathUtil.createOutputPaths(message.path(), "Output", clock);
+
+        xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
+
+        return new SavedAnswer(answerDocument, outputPaths.xmlPath(), outputPaths.htmlPath());
+    }
+
+    /**
+     * Schreibt die HTML-Ansicht einer gespeicherten Antwort.
+     * Scheitert dieser Schritt, bleibt die Antwortdatei erhalten.
+     *
+     * @return die geschriebene Datei {@link SavedAnswer#htmlPath()}
+     */
+    public Path writeAnswerPreview(SavedAnswer answer) throws AppException {
+        TemplateSource outputTemplate = templateLoader.loadOutputTemplate();
+
+        String renderedOutputHtml = templateRenderer.render(outputTemplate, answer.document());
+
+        return htmlWriter.write(renderedOutputHtml, answer.htmlPath());
+    }
+
+    // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.
+    private List<DecisionAnswer> checkedDecisions(AnswerRequest request) throws AppException {
+
+        if (request.fileNumber() == null || request.fileNumber().isBlank()) {
+            throw new AppException("Für die Antwort fehlt das Aktenzeichen.", List.of());
+        }
+
+        if (request.caseworkerName() == null
+                || request.caseworkerName().isBlank()
+                || request.caseworkersFile() == null) {
+            throw new AppException("Für die Antwort ist keine Sachbearbeitung ausgewählt.", List.of());
+        }
+
+        if (request.decisions().isEmpty()) {
+            throw new AppException("Für die Antwort ist keine Sachentscheidung angegeben.", List.of());
+        }
+
+        List<DecisionAnswer> decisions = new ArrayList<>();
+        Set<String> requestCodes = new HashSet<>();
+
+        for (DecisionChoice choice : request.decisions()) {
+            String requestCode = choice.requestCode();
+
+            if (!configuration.hasDecisionMapping(requestCode)) {
+                throw EditorConfiguration.missingDecisionMapping(requestCode);
+            }
+
+            if (!configuration.hasRequestLabel(requestCode)) {
+                throw EditorConfiguration.missingRequestLabel(requestCode);
+            }
+
+            if (!requestCodes.add(requestCode)) {
+                throw new AppException(
+                        "Das Ersuchen ist in der Antwort mehrfach angegeben.",
+                        List.of(new ErrorDetail("Request-Code", requestCode))
+                );
+            }
+
+            boolean allowed = configuration.allowedDecisions(requestCode).stream()
+                    .anyMatch(entry -> entry.code().equals(choice.decisionCode()));
+
+            if (!allowed) {
+                throw new AppException(
+                        "Die Sachentscheidung ist für das Ersuchen nicht zulässig.",
+                        List.of(
+                                new ErrorDetail("Request-Code", requestCode),
+                                new ErrorDetail("Decision-Code", String.valueOf(choice.decisionCode()))
+                        )
+                );
+            }
+
+            decisions.add(new DecisionAnswer(
+                    requestCode,
+                    configuration.requestLabel(requestCode),
+                    choice.decisionCode()
+            ));
+        }
+
+        return decisions;
     }
 }

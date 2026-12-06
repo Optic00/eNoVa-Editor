@@ -1,0 +1,16 @@
+package de.muenchen.enovaeditor.core;
+
+import org.w3c.dom.Document;
+
+import java.nio.file.Path;
+
+/**
+ * Eine erzeugte und gespeicherte Antwort.
+ *
+ * @param document Inhalt der Antwort
+ * @param xmlPath  gespeicherte Antwortdatei {@code <Name>-Output-<Zeitstempel>.xml}
+ * @param htmlPath Pfad der zugehörigen HTML-Ansicht mit demselben Zeitstempel;
+ *                 die Datei entsteht erst durch {@link EnovaEditor#writeAnswerPreview(SavedAnswer)}
+ */
+public record SavedAnswer(Document document, Path xmlPath, Path htmlPath) {
+}
