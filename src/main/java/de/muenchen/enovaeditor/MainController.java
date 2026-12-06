@@ -217,7 +217,8 @@ public class MainController {
             List<DecisionChoice> decisions = decisionRows.stream()
                     .map(row -> new DecisionChoice(
                             row.requestCode(),
-                            row.decisionComboBox().getValue().code()))
+                            row.decisionComboBox().getValue().code(),
+                            row.requestIndex()))
                     .toList();
 
             answer = editor.writeAnswer(
@@ -391,7 +392,7 @@ public class MainController {
         }
 
         try {
-            addDecisionRow(editor.request(request.code()));
+            addDecisionRow(editor.request(request.code()), null);
             addRequestComboBox.setValue(null);
         } catch (AppException exception) {
             ProblemDialog.show(
@@ -467,17 +468,17 @@ public class MainController {
 
         clearDecisionUi();
 
-        for (Request request : requests) {
-            addDecisionRow(request);
+        for (int index = 0; index < requests.size(); index++) {
+            addDecisionRow(requests.get(index), index + 1);
         }
 
         multipleDecisionBox.setVisible(true);
         multipleDecisionBox.setManaged(true);
     }
 
-    private void addDecisionRow(Request request) {
+    private void addDecisionRow(Request request, Integer requestIndex) {
         ComboBox<CodelistEntry> comboBox = createDecisionComboBox(request.allowedDecisions());
-        decisionRows.add(new DecisionRow(request.code(), comboBox));
+        decisionRows.add(new DecisionRow(request.code(), requestIndex, comboBox));
         refreshDecisionRows();
     }
 
@@ -854,7 +855,8 @@ public class MainController {
         addRequestButton.disableProperty().bind(openedMessage.isNull().or(addRequestComboBox.valueProperty().isNull()));
     }
 
-    private record DecisionRow(String requestCode, ComboBox<CodelistEntry> decisionComboBox) {
+    // requestIndex: Position des Ersuchens in der Nachricht ab 1, null bei einer im Formular hinzugefügten Frage.
+    private record DecisionRow(String requestCode, Integer requestIndex, ComboBox<CodelistEntry> decisionComboBox) {
     }
 
     private void openHtmlInBrowser(
