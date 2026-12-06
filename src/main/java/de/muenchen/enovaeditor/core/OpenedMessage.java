@@ -13,17 +13,20 @@ import java.util.Objects;
  * @param document        Inhalt der Nachricht
  * @param flurstueckCount Anzahl der Flurstücke, nach denen sich die Nachricht aufteilen lässt
  * @param requestCodes    Codes der Ersuchen in der Reihenfolge der Nachricht
+ * @param validation      Ergebnis der zusätzlichen Prüfungen; Befunde verhindern das Öffnen nicht
  */
 public record OpenedMessage(
         Path path,
         Document document,
         int flurstueckCount,
-        List<String> requestCodes
+        List<String> requestCodes,
+        ValidationReport validation
 ) {
 
     public OpenedMessage {
         Objects.requireNonNull(path, "path");
         Objects.requireNonNull(document, "document");
+        Objects.requireNonNull(validation, "validation");
         requestCodes = List.copyOf(requestCodes);
     }
 

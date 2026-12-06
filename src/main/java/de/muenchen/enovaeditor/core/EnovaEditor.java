@@ -41,6 +41,7 @@ public final class EnovaEditor {
     private final EditorHome home;
     private final EditorConfiguration configuration;
     private final Clock clock;
+    private final List<MessageValidator> validators;
 
     private final XmlLoader xmlLoader = new XmlLoader();
     private final ErsuchenSachentscheidungChecker checker = new ErsuchenSachentscheidungChecker();
@@ -54,10 +55,16 @@ public final class EnovaEditor {
     private final AnswerTransformer answerTransformer;
     private final XmlWriter xmlWriter;
 
-    private EnovaEditor(EditorHome home, EditorConfiguration configuration, Clock clock) {
+    private EnovaEditor(
+            EditorHome home,
+            EditorConfiguration configuration,
+            Clock clock,
+            List<MessageValidator> validators
+    ) {
         this.home = home;
         this.configuration = configuration;
         this.clock = clock;
+        this.validators = List.copyOf(validators);
         this.caseworkers = new CaseworkerContacts(home);
         this.templateLoader = new TemplateLoader(home.applicationDirectory());
         this.templateRenderer = new XPathTemplateRenderer(home.applicationDirectory());
@@ -77,7 +84,15 @@ public final class EnovaEditor {
         Objects.requireNonNull(home, "home");
         Objects.requireNonNull(clock, "clock");
 
-        return new EnovaEditor(home, EditorConfiguration.load(home.applicationDirectory()), clock);
+        return new EnovaEditor(home, EditorConfiguration.load(home.applicationDirectory()), clock, List.of());
+    }
+
+    /**
+     * Derselbe Editor mit zusätzlichen Prüfungen, die beim Öffnen einer Nachricht
+     * und nach dem Erzeugen einer Antwort laufen. Ohne Validator gilt eine Nachricht als ungeprüft.
+     */
+    public EnovaEditor withValidators(List<MessageValidator> validators) {
+        return new EnovaEditor(home, configuration, clock, validators);
     }
 
     public EditorHome home() {
@@ -111,7 +126,13 @@ public final class EnovaEditor {
             requestCodes.add(requestReader.readRequestCode(request));
         }
 
-        return new OpenedMessage(xmlFile, document, flurstueckCount, requestCodes);
+        return new OpenedMessage(
+                xmlFile,
+                document,
+                flurstueckCount,
+                requestCodes,
+                validate(document, MessageKind.REQUEST)
+        );
     }
 
     /**
@@ -192,7 +213,12 @@ public final class EnovaEditor {
 
         xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
 
-        return new SavedAnswer(answerDocument, outputPaths.xmlPath(), outputPaths.htmlPath());
+        return new SavedAnswer(
+                answerDocument,
+                outputPaths.xmlPath(),
+                outputPaths.htmlPath(),
+                validate(answerDocument, MessageKind.ANSWER)
+        );
     }
 
     /**
@@ -314,6 +340,30 @@ public final class EnovaEditor {
         }
 
         return List.copyOf(savedFiles);
+    }
+
+    // Eine Prüfung, die nicht möglich ist, darf weder das Öffnen noch das Speichern verhindern.
+    private ValidationReport validate(Document document, MessageKind kind) {
+
+        if (validators.isEmpty()) {
+            return ValidationReport.notChecked();
+        }
+
+        List<ValidationFinding> findings = new ArrayList<>();
+
+        for (MessageValidator validator : validators) {
+            try {
+                findings.addAll(validator.validate(document, kind));
+            } catch (AppException exception) {
+                return new ValidationReport(ValidationReport.Status.NOT_CHECKED, findings, exception);
+            }
+        }
+
+        return new ValidationReport(
+                findings.isEmpty() ? ValidationReport.Status.VALID : ValidationReport.Status.INVALID,
+                findings,
+                null
+        );
     }
 
     // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.
