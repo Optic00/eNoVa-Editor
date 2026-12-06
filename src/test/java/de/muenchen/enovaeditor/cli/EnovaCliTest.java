@@ -114,6 +114,50 @@ class EnovaCliTest {
     }
 
     @Test
+    void strictAnswerWithSchemaFindingsSavesNothing() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Path schema = Files.writeString(tempDir.resolve("schema.xsd"), """
+                <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" targetNamespace="http://www.xjustiz.de"
+                           elementFormDefault="qualified">
+                  <xs:element name="nachricht.enova.entscheidung.2900003">
+                    <xs:complexType>
+                      <xs:sequence><xs:element name="gibtEsNicht" type="xs:string"/></xs:sequence>
+                      <xs:anyAttribute processContents="skip"/>
+                    </xs:complexType>
+                  </xs:element>
+                </xs:schema>
+                """);
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(), "--json", "--strict",
+                "--schema", schema.toString(), "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("\"status\":\"failed\""), out);
+        assertTrue(out.contains("Die Antwort hat die Pr\\u00fcfung nicht bestanden"), out);
+        assertTrue(out.contains("\"validation\":{\"status\":\"INVALID\""), out);
+        assertEquals(List.of(input), filesInWork());
+
+        // Ohne --strict bleibt es beim Hinweis.
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--no-html",
+                "--schema", schema.toString(), "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+        assertTrue(out.contains("Prüfung der Antwort: 1 Befund(e)"), out);
+    }
+
+    @Test
+    void strictAnswerWithoutSchemaSavesNothing() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(), "--strict",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertTrue(err.contains("Die Antwort konnte nicht geprüft werden und wurde nicht gespeichert."), err);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
     void checkFailsForAFileThatIsNotARequest() throws Exception {
         Path input = Files.writeString(Files.createDirectories(work).resolve("anderes.xml"), "<brief/>");
 
