@@ -49,6 +49,7 @@ public final class EnovaEditor {
     private final EditorConfiguration configuration;
     private final Clock clock;
     private final List<MessageValidator> validators;
+    private final ValidationPolicy validationPolicy;
 
     private final XmlLoader xmlLoader = new XmlLoader();
     private final ErsuchenSachentscheidungChecker checker = new ErsuchenSachentscheidungChecker();
@@ -66,12 +67,14 @@ public final class EnovaEditor {
             EditorHome home,
             EditorConfiguration configuration,
             Clock clock,
-            List<MessageValidator> validators
+            List<MessageValidator> validators,
+            ValidationPolicy validationPolicy
     ) {
         this.home = home;
         this.configuration = configuration;
         this.clock = clock;
         this.validators = List.copyOf(validators);
+        this.validationPolicy = Objects.requireNonNull(validationPolicy, "validationPolicy");
         this.caseworkers = new CaseworkerContacts(home);
         this.templateLoader = new TemplateLoader(home.applicationDirectory());
         this.templateRenderer = new XPathTemplateRenderer(home.applicationDirectory());
@@ -92,7 +95,13 @@ public final class EnovaEditor {
         Objects.requireNonNull(home, "home");
         Objects.requireNonNull(clock, "clock");
 
-        return new EnovaEditor(home, EditorConfiguration.load(home.applicationDirectory()), clock, List.of());
+        return new EnovaEditor(
+                home,
+                EditorConfiguration.load(home.applicationDirectory()),
+                clock,
+                List.of(),
+                ValidationPolicy.ADVISORY
+        );
     }
 
     /**
@@ -100,7 +109,24 @@ public final class EnovaEditor {
      * und nach dem Erzeugen einer Antwort laufen. Ohne Validator gilt eine Nachricht als ungeprüft.
      */
     public EnovaEditor withValidators(List<MessageValidator> validators) {
-        return new EnovaEditor(home, configuration, clock, validators);
+        return new EnovaEditor(home, configuration, clock, validators, validationPolicy);
+    }
+
+    /**
+     * Derselbe Editor mit anderer Wirkung der Prüfungen. Standard ist {@link ValidationPolicy#ADVISORY}.
+     * Mit {@link ValidationPolicy#BLOCKING} wird eine Antwort vor dem Speichern geprüft und nur ohne Befund gespeichert.
+     */
+    public EnovaEditor withValidationPolicy(ValidationPolicy validationPolicy) {
+        return new EnovaEditor(home, configuration, clock, validators, validationPolicy);
+    }
+
+    /** Die eingerichteten zusätzlichen Prüfungen. */
+    public List<MessageValidator> validators() {
+        return validators;
+    }
+
+    public ValidationPolicy validationPolicy() {
+        return validationPolicy;
     }
 
     public EditorHome home() {
@@ -203,6 +229,8 @@ public final class EnovaEditor {
      * Fragen, die in der Oberfläche hinzugefügt wurden; dann gilt die angegebene Reihenfolge.
      *
      * @throws AnswerRejectedException wenn Positionen und Codes nicht zur Nachricht passen
+     * @throws ValidationFailedException mit {@link ValidationPolicy#BLOCKING}, wenn die Antwort einen Befund hat
+     *                                   oder nicht geprüft werden konnte; es wird dann nichts gespeichert
      */
     public SavedAnswer writeAnswer(OpenedMessage message, AnswerRequest request) throws AppException {
         Objects.requireNonNull(message, "message");
@@ -229,6 +257,13 @@ public final class EnovaEditor {
 
         Document answerDocument = answerTransformer.transform(message.document(), parameters);
 
+        // Geprüft wird vor dem Speichern, damit eine abgelehnte Antwort keine Datei hinterlässt.
+        ValidationReport validation = validate(answerDocument, MessageKind.ANSWER);
+
+        if (validationPolicy == ValidationPolicy.BLOCKING && !validation.isValid()) {
+            throw new ValidationFailedException(validation);
+        }
+
         OutputPathUtil.OutputPaths outputPaths =
                 OutputPathUtil.createOutputPaths(message.path(), "Output", clock);
 
@@ -238,7 +273,7 @@ public final class EnovaEditor {
                 answerDocument,
                 outputPaths.xmlPath(),
                 outputPaths.htmlPath(),
-                validate(answerDocument, MessageKind.ANSWER),
+                validation,
                 messageId,
                 createdAt,
                 FileHashes.sha256(outputPaths.xmlPath())

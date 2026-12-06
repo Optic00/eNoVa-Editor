@@ -4,9 +4,12 @@ import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.core.EditorHome;
 import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.MessageValidator;
 import de.muenchen.enovaeditor.core.SplitWriteException;
 import de.muenchen.enovaeditor.core.ValidationFinding;
+import de.muenchen.enovaeditor.core.ValidationPolicy;
 import de.muenchen.enovaeditor.core.ValidationReport;
+import de.muenchen.enovaeditor.core.XsdMessageValidator;
 import de.muenchen.enovaeditor.error.AppException;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -17,6 +20,9 @@ import picocli.CommandLine.Spec;
 import picocli.CommandLine.Model.CommandSpec;
 
 import java.io.PrintWriter;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Kommandozeile des eNoVA-Editors. Sie nutzt dieselbe Fachlogik und dieselbe Konfiguration wie die Oberfläche,
@@ -57,6 +63,16 @@ public final class EnovaCli implements Runnable {
     @Option(names = "--json", scope = ScopeType.INHERIT,
             description = "Gibt das Ergebnis als ein JSON-Objekt auf der Standardausgabe aus, auch bei Fehlern.")
     private boolean json;
+
+    @Option(names = "--schema", scope = ScopeType.INHERIT, paramLabel = "XSD",
+            description = "Prüft Nachricht und Antwort gegen dieses XML-Schema, "
+                    + "zum Beispiel xjustiz_2900_dabag_3_3.xsd aus dem XJustiz-Schemasatz.")
+    private Path schema;
+
+    @Option(names = "--strict", scope = ScopeType.INHERIT,
+            description = "Speichert eine Antwort nur, wenn ihre Prüfung ohne Befund durchgelaufen ist. "
+                    + "Ohne --schema wird deshalb keine Antwort gespeichert.")
+    private boolean strict;
 
     private EnovaCli(EditorFactory editorFactory) {
         this.editorFactory = editorFactory;
@@ -120,7 +136,15 @@ public final class EnovaCli implements Runnable {
     }
 
     EnovaEditor editor() throws AppException {
-        return editorFactory.create();
+        EnovaEditor editor = editorFactory.create();
+
+        if (schema != null) {
+            List<MessageValidator> validators = new ArrayList<>(editor.validators());
+            validators.add(new XsdMessageValidator(schema.toAbsolutePath().normalize()));
+            editor = editor.withValidators(validators);
+        }
+
+        return strict ? editor.withValidationPolicy(ValidationPolicy.BLOCKING) : editor;
     }
 
     PrintWriter out() {

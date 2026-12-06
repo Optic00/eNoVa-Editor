@@ -2,6 +2,7 @@ package de.muenchen.enovaeditor.cli;
 
 import de.muenchen.enovaeditor.core.AnswerRejectedException;
 import de.muenchen.enovaeditor.core.SplitWriteException;
+import de.muenchen.enovaeditor.core.ValidationFailedException;
 import de.muenchen.enovaeditor.core.ValidationFinding;
 import de.muenchen.enovaeditor.core.ValidationReport;
 import de.muenchen.enovaeditor.error.AppException;
@@ -89,6 +90,11 @@ final class JsonResults {
 
         Map<String, Object> result = result(command, problem instanceof AppException ? FAILED : UNEXPECTED);
         result.put("error", error(problem));
+
+        if (problem instanceof ValidationFailedException rejected) {
+            result.put("validation", validation(rejected.report()));
+        }
+
         return result;
     }
 

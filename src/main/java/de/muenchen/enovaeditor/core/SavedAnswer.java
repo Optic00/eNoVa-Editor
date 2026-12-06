@@ -12,7 +12,8 @@ import java.time.OffsetDateTime;
  * @param xmlPath    gespeicherte Antwortdatei {@code <Name>-Output-<Zeitstempel>.xml}
  * @param htmlPath   Pfad der zugehörigen HTML-Ansicht mit demselben Zeitstempel;
  *                   die Datei entsteht erst durch {@link EnovaEditor#writeAnswerPreview(SavedAnswer)}
- * @param validation Ergebnis der zusätzlichen Prüfungen der Antwort; Befunde verhindern das Speichern nicht
+ * @param validation Ergebnis der zusätzlichen Prüfungen der Antwort; Befunde verhindern das Speichern nur
+ *                   mit {@link ValidationPolicy#BLOCKING}
  * @param messageId  Nachrichten-ID in der Antwort
  * @param createdAt  Erstellungszeitpunkt in der Antwort
  * @param sha256     SHA-256 der gespeicherten Antwortdatei, hexadezimal in Kleinbuchstaben
