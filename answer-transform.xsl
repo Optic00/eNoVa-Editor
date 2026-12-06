@@ -123,13 +123,22 @@
 
     <!-- Nachrichtenkopf: Übernimmt den Nachrichtenkopf ohne vorhandene Herstellerinformationen -->
     <xsl:template match="tns:nachrichtenkopf">
+        <!-- Laut Schema folgen auf die Herstellerinformation nur noch Sendungspriorität und Vertraulichkeit -->
+        <xsl:variable name="afterManufacturerInfo"
+                      select="(tns:sendungsprioritaet | tns:auswahl_vertraulichkeit)[1]"/>
+        <xsl:variable name="trailingNodes"
+                      select="$afterManufacturerInfo | $afterManufacturerInfo/following-sibling::node()"/>
+
         <xsl:copy>
 
-            <!-- Übernimmt Attribute und verarbeitet alle Kindelemente außer der alten Herstellerinformation -->
-            <xsl:apply-templates select="@* | node()[not(self::tns:herstellerinformation)]"/>
+            <!-- Übernimmt Attribute und alle Kindelemente vor der Herstellerinformation, ohne die alte Herstellerinformation -->
+            <xsl:apply-templates select="@* | (node() except $trailingNodes)[not(self::tns:herstellerinformation)]"/>
 
-            <!-- Fügt die Herstellerinformationen der Anwendung am Ende des Nachrichtenkopfs hinzu -->
+            <!-- Fügt die Herstellerinformationen der Anwendung an ihrer Schemaposition ein -->
             <xsl:call-template name="manufacturerInfo"/>
+
+            <!-- Übernimmt Sendungspriorität und Vertraulichkeit hinter der Herstellerinformation -->
+            <xsl:apply-templates select="$trailingNodes[not(self::tns:herstellerinformation)]"/>
 
         </xsl:copy>
     </xsl:template>
@@ -290,10 +299,15 @@
                     || 'Bitte starten Sie den eNoVA-Editor neu und wählen Sie den Kontakt erneut aus.')"/>
         </xsl:if>
 
+        <!-- Laut Schema stehen Termine hinter den Beteiligungen; die neue Beteiligung wird davor eingefügt -->
+        <xsl:variable name="firstAppointment" select="tns:terminsdaten[1]"/>
+        <xsl:variable name="trailingNodes"
+                      select="$firstAppointment | $firstAppointment/following-sibling::node()"/>
+
         <xsl:copy>
 
-            <!-- Übernimmt alle vorhandenen Inhalte der Verfahrensdaten -->
-            <xsl:apply-templates select="@* | node()"/>
+            <!-- Übernimmt alle vorhandenen Inhalte der Verfahrensdaten vor den Terminen -->
+            <xsl:apply-templates select="@* | (node() except $trailingNodes)"/>
 
             <xsl:if test="$includeEnovaComments">
                 <xsl:comment>eNoVA: Beteiligung wurde für den ausgewählten Sachbearbeiter aus den Kontaktdaten (caseworkers.xml) ergänzt; Rollen- und Beteiligtennummer wurden als nächste freie Nummern aus den vorhandenen Verfahrensdaten ermittelt</xsl:comment>
@@ -322,6 +336,9 @@
                 </tns:beteiligter>
 
             </tns:beteiligung>
+
+            <!-- Übernimmt die vorhandenen Termine hinter der neuen Beteiligung -->
+            <xsl:apply-templates select="$trailingNodes"/>
 
         </xsl:copy>
     </xsl:template>
