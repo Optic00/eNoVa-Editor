@@ -69,6 +69,20 @@ class ReproducibleAnswerTest {
     }
 
     @Test
+    void messageIdIsAddedWhenTheRequestHasNone() throws Exception {
+        EditorHome home = TestHome.create(tempDir);
+        EnovaEditor editor = EnovaEditor.load(home, TestHome.CLOCK);
+        Path input = TestHome.copyDemoMessage(MESSAGE, tempDir.resolve("a"));
+        Files.writeString(input, Files.readString(input)
+                .replaceFirst("<tns:eigeneNachrichtenID>[^<]*</tns:eigeneNachrichtenID>", ""));
+
+        SavedAnswer answer = editor.writeAnswer(editor.open(input), request(home).withIdentity(MESSAGE_ID, CREATED_AT));
+
+        assertEquals(MESSAGE_ID, new XPathReader().findNodes(new XmlLoader().load(answer.xmlPath().toFile()),
+                "//tns:nachrichtenkopf/tns:absender/tns:eigeneNachrichtenID").getFirst().getTextContent().strip());
+    }
+
+    @Test
     void rejectsAMessageIdThatIsNoUuid() throws Exception {
         EditorHome home = TestHome.create(tempDir);
         EnovaEditor editor = EnovaEditor.load(home, TestHome.CLOCK);

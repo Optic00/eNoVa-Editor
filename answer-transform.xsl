@@ -213,6 +213,27 @@
         </xsl:copy>
     </xsl:template>
 
+    <!-- Absender ohne Nachrichten-ID (schemawidriges Ersuchen): Ergänzt Aktenzeichen und Nachrichten-ID am Ende, wie es das Schema verlangt -->
+    <xsl:template match="tns:nachrichtenkopf/tns:absender[not(tns:eigeneNachrichtenID)]">
+        <xsl:copy>
+            <xsl:apply-templates select="@* | node()"/>
+            <xsl:if test="not(tns:aktenzeichen)">
+                <xsl:if test="$includeEnovaComments">
+                    <xsl:comment>eNoVA: Aktenzeichen wurde mit dem Wert aus dem Eingabefeld ergänzt</xsl:comment>
+                </xsl:if>
+                <tns:aktenzeichen>
+                    <xsl:value-of select="$fileNumber"/>
+                </tns:aktenzeichen>
+            </xsl:if>
+            <xsl:if test="$includeEnovaComments">
+                <xsl:comment>eNoVA: Nachrichten-ID wurde ergänzt, weil das Ersuchen keine eigeneNachrichtenID enthält</xsl:comment>
+            </xsl:if>
+            <tns:eigeneNachrichtenID>
+                <xsl:value-of select="$messageId"/>
+            </tns:eigeneNachrichtenID>
+        </xsl:copy>
+    </xsl:template>
+
     <!-- Empfänger: Übernimmt die Daten des ursprünglichen Absenders und wandelt dessen Aktenzeichen in die Empfängerstruktur um -->
     <xsl:template match="tns:nachrichtenkopf/tns:empfaenger">
         <xsl:if test="$includeEnovaComments">
