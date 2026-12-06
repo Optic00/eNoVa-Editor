@@ -579,13 +579,15 @@
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:strasse}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:hausnummer}}
+      {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
+      {{xpath:tns:strasse}}
+      {{xpath:tns:hausnummer}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:postleitzahl}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:ort}}
+      {{xpath:tns:postleitzahl}}
+      {{xpath:tns:ort}}
+      {{/each}}
 
       {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
         <br><span class="geburt">Geboren am {{xpath:concat(substring(., 9, 2), '.', substring(., 6, 2), '.', substring(., 1, 4))}}</span>
@@ -615,28 +617,26 @@
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:organisation/tns:bezeichnung/tns:bezeichnung.aktuell}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:strasse}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:hausnummer}}
+      {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
+      {{xpath:tns:strasse}}
+      {{xpath:tns:hausnummer}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:postleitzahl}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:ort}}
+      {{xpath:tns:postleitzahl}}
+      {{xpath:tns:ort}}
+      {{/each}}
 
-      <br>
-
-      <span class="geburt">Geboren am
-      {{xpath:concat(
-      substring(normalize-space(tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum),
-      9, 2), '.',
-      substring(normalize-space(tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum),
-      6, 2), '.',
-      substring(normalize-space(tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum),
-      1, 4)
-      )}}</span>
+      {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
+        <br><span class="geburt">Geboren am {{xpath:concat(substring(., 9, 2), '.', substring(., 6, 2), '.', substring(., 1, 4))}}</span>
+      {{/each}}
+      {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))!=10]}}
+        <br><span class="geburt">Geboren am {{xpath:normalize-space(.)}}</span>
+      {{/each}}
     </div>
 
     {{/each}}
@@ -659,28 +659,26 @@
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:organisation/tns:bezeichnung/tns:bezeichnung.aktuell}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:strasse}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:hausnummer}}
+      {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
+      {{xpath:tns:strasse}}
+      {{xpath:tns:hausnummer}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:postleitzahl}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:ort}}
+      {{xpath:tns:postleitzahl}}
+      {{xpath:tns:ort}}
+      {{/each}}
 
-      <br>
-
-      <span class="geburt">Geboren am
-      {{xpath:concat(
-      substring(normalize-space(tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum),
-      9, 2), '.',
-      substring(normalize-space(tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum),
-      6, 2), '.',
-      substring(normalize-space(tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum),
-      1, 4)
-      )}}</span>
+      {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
+        <br><span class="geburt">Geboren am {{xpath:concat(substring(., 9, 2), '.', substring(., 6, 2), '.', substring(., 1, 4))}}</span>
+      {{/each}}
+      {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))!=10]}}
+        <br><span class="geburt">Geboren am {{xpath:normalize-space(.)}}</span>
+      {{/each}}
     </div>
 
     {{/each}}
@@ -707,13 +705,15 @@
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:strasse}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:hausnummer}}
+      {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
+      {{xpath:tns:strasse}}
+      {{xpath:tns:hausnummer}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:postleitzahl}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:ort}}
+      {{xpath:tns:postleitzahl}}
+      {{xpath:tns:ort}}
+      {{/each}}
 
       {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
         <br><span class="geburt">Geboren am {{xpath:concat(substring(., 9, 2), '.', substring(., 6, 2), '.', substring(., 1, 4))}}</span>

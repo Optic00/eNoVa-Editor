@@ -9,6 +9,7 @@ import de.muenchen.enovaeditor.xml.XmlLoader;
 import de.muenchen.enovaeditor.xml.XPathReader;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 import java.io.File;
@@ -195,6 +196,70 @@ class QuestionAnswerTemplateTest {
             assertFalse(blocks[2].contains("Straße/Hausnummer:"));
             assertFalse(html.contains("getElementById('sonderfall')"));
         }
+    }
+
+    @Test
+    void showsOrganisationsAsBuyerAndSeller() throws Exception {
+        for (String roleCode : List.of("072", "168")) {
+            Document document = new XmlLoader().load(INPUT);
+            replacePersonWithOrganisation(document, roleCode, "Muster Bau GmbH", "Industriestraße");
+
+            for (TemplateSource template : List.of(
+                    templateLoader.loadInputTemplate(), templateLoader.loadOutputTemplate())) {
+                String html = renderer.render(template, document);
+
+                assertTrue(html.contains("Muster Bau GmbH"), roleCode + " " + template.path());
+                assertTrue(html.contains("Industriestraße"), roleCode + " " + template.path());
+                assertFalse(html.matches("(?s).*Geboren am\\s*\\.\\..*"), roleCode + " " + template.path());
+            }
+        }
+    }
+
+    @Test
+    void takesAllAddressFieldsFromTheSameAddress() throws Exception {
+        Document document = new XmlLoader().load(INPUT);
+        replacePersonWithOrganisation(document, "072", "Muster Bau GmbH", "Industriestraße");
+        Node organisation = new XPathReader().findNodes(document,
+                "//tns:beteiligung[tns:rolle/tns:rollenbezeichnung/code='072']"
+                        + "/tns:beteiligter/tns:auswahl_beteiligter/tns:organisation").getFirst();
+        Element postbox = document.createElementNS("http://www.xjustiz.de", "tns:anschrift");
+        Element plz = document.createElementNS("http://www.xjustiz.de", "tns:postleitzahl");
+        plz.setTextContent("80001");
+        postbox.appendChild(plz);
+        Element ort = document.createElementNS("http://www.xjustiz.de", "tns:ort");
+        ort.setTextContent("Postfachort");
+        postbox.appendChild(ort);
+        organisation.insertBefore(postbox, new XPathReader().findNodes(organisation, "tns:anschrift").getFirst());
+
+        for (TemplateSource template : List.of(
+                templateLoader.loadInputTemplate(), templateLoader.loadOutputTemplate())) {
+            String html = renderer.render(template, document);
+
+            assertTrue(html.contains("Postfachort"), template.path().toString());
+            assertFalse(html.contains("Industriestraße"), template.path().toString());
+        }
+    }
+
+    private void replacePersonWithOrganisation(Document document, String roleCode, String name, String street)
+            throws Exception {
+        String ns = "http://www.xjustiz.de";
+        Node person = new XPathReader().findNodes(document,
+                "(//tns:beteiligung[tns:rolle/tns:rollenbezeichnung/code='" + roleCode + "']"
+                        + "/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson)[1]").getFirst();
+
+        Element organisation = document.createElementNS(ns, "tns:organisation");
+        Element bezeichnung = document.createElementNS(ns, "tns:bezeichnung");
+        Element aktuell = document.createElementNS(ns, "tns:bezeichnung.aktuell");
+        aktuell.setTextContent(name);
+        bezeichnung.appendChild(aktuell);
+        organisation.appendChild(bezeichnung);
+        Element anschrift = document.createElementNS(ns, "tns:anschrift");
+        Element strasse = document.createElementNS(ns, "tns:strasse");
+        strasse.setTextContent(street);
+        anschrift.appendChild(strasse);
+        organisation.appendChild(anschrift);
+
+        person.getParentNode().replaceChild(organisation, person);
     }
 
     private Document transform(Document input, List<DecisionAnswer> decisions) throws Exception {
