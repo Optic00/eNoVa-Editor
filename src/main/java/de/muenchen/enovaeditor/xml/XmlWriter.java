@@ -28,7 +28,10 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 
 public class XmlWriter {
@@ -44,11 +47,19 @@ public class XmlWriter {
         this.outputConfigLoader = new OutputConfigLoader(applicationDirectory);
     }
 
-    public void write(Document document, File targetFile) throws AppException {
-        write(document, targetFile, false);
+    /**
+     * Schreibt eine neue Datei; eine bestehende Datei wird nie ersetzt.
+     *
+     * @return SHA-256 der geschriebenen Bytes in Hexadezimalschreibweise
+     */
+    public String write(Document document, File targetFile) throws AppException {
+        return write(document, targetFile, false);
     }
 
-    public void write(Document document, File targetFile, boolean replaceExisting) throws AppException {
+    /**
+     * @return SHA-256 der geschriebenen Bytes in Hexadezimalschreibweise, berechnet vor dem Veröffentlichen
+     */
+    public String write(Document document, File targetFile, boolean replaceExisting) throws AppException {
 
         LineEnding lineEnding = outputConfigLoader.loadLineEnding();
 
@@ -56,10 +67,12 @@ public class XmlWriter {
 
         Transformer transformer = createTransformer(targetPath);
 
-        String formattedXml = serialize(document, transformer, lineEnding, targetPath);
+        byte[] bytes = serialize(document, transformer, lineEnding, targetPath).getBytes(StandardCharsets.UTF_8);
+        String sha256 = sha256(bytes);
 
         try {
-            writeSafely(targetPath, formattedXml, replaceExisting);
+            writeSafely(targetPath, bytes, replaceExisting);
+            return sha256;
 
         } catch (FileAlreadyExistsException e) {
             throw writeException(
@@ -206,37 +219,69 @@ public class XmlWriter {
         return normalized.replace("\n", lineEnding.value());
     }
 
-    private void writeSafely(Path targetPath, String xml, boolean replaceExisting) throws IOException {
+    private static String sha256(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 ist in jeder Java-Laufzeit vorhanden.", e);
+        }
+    }
+
+    // Erst in eine eigene Temp-Datei im Zielordner schreiben, dann veröffentlichen.
+    // Aufgeräumt wird nur diese Temp-Datei, nie die Zieldatei oder eine andere fremde Datei.
+    private void writeSafely(Path targetPath, byte[] bytes, boolean replaceExisting) throws IOException {
         Path directory = targetPath.toAbsolutePath().getParent();
         Path tempFile = Files.createTempFile(directory, ".enova-", ".tmp");
 
         try {
-            Files.writeString(
-                    tempFile,
-                    xml,
-                    StandardCharsets.UTF_8,
-                    StandardOpenOption.WRITE,
-                    StandardOpenOption.TRUNCATE_EXISTING
-            );
+            Files.write(tempFile, bytes, StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING);
 
             if (replaceExisting) {
                 replace(tempFile, targetPath);
             } else {
-                if (Files.exists(targetPath)) {
-                    throw new FileAlreadyExistsException(targetPath.toString());
-                }
-
-                Files.move(tempFile, targetPath);
+                publishWithoutReplacing(tempFile, targetPath, bytes);
             }
 
-        } catch (IOException | RuntimeException exception) {
+        } finally {
             try {
                 Files.deleteIfExists(tempFile);
             } catch (IOException cleanupException) {
-                exception.addSuppressed(cleanupException);
+                // Die Temp-Datei ist versteckt und gehört nur diesem Aufruf; sie bleibt im Zweifel liegen.
             }
+        }
+    }
 
-            throw exception;
+    // Veröffentlicht atomar und ohne Ersetzen: Ein harter Link entsteht nur, wenn die Zieldatei noch nicht existiert,
+    // und zeigt sofort auf den vollständigen Inhalt. Eine bestehende Datei führt zu FileAlreadyExistsException.
+    private void publishWithoutReplacing(Path tempFile, Path targetPath, byte[] bytes) throws IOException {
+        try {
+            Files.createLink(targetPath, tempFile);
+            return;
+        } catch (UnsupportedOperationException e) {
+            // Dateisystem ohne harte Links: weiter unten exklusiv anlegen.
+        } catch (FileAlreadyExistsException e) {
+            throw e;
+        } catch (FileSystemException e) {
+            if (Files.exists(targetPath, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+                throw new FileAlreadyExistsException(targetPath.toString());
+            }
+            // Links nicht erlaubt (etwa FAT oder Netzlaufwerk): weiter unten exklusiv anlegen.
+        }
+
+        // Exklusives Anlegen ist ebenfalls atomar ohne Ersetzen; scheitert danach das Schreiben,
+        // wird nur diese selbst angelegte Datei entfernt.
+        try (var out = Files.newOutputStream(targetPath, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE)) {
+            try {
+                out.write(bytes);
+            } catch (IOException | RuntimeException e) {
+                out.close();
+                try {
+                    Files.deleteIfExists(targetPath);
+                } catch (IOException cleanupException) {
+                    e.addSuppressed(cleanupException);
+                }
+                throw e;
+            }
         }
     }
 
