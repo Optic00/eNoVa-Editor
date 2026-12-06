@@ -71,7 +71,7 @@ public final class EnovaCli implements Runnable {
 
     @Option(names = "--strict", scope = ScopeType.INHERIT,
             description = "Speichert eine Antwort nur, wenn ihre Prüfung ohne Befund durchgelaufen ist. "
-                    + "Ohne --schema wird deshalb keine Antwort gespeichert.")
+                    + "Verlangt --schema.")
     private boolean strict;
 
     private EnovaCli(EditorFactory editorFactory) {
@@ -136,6 +136,14 @@ public final class EnovaCli implements Runnable {
     }
 
     EnovaEditor editor() throws AppException {
+        // Ohne Schema prüft --strict nicht, was die Hilfe verspricht; das wird nicht stillschweigend hingenommen.
+        if (strict && schema == null) {
+            throw new AppException(
+                    "--strict verlangt --schema. Ohne Schemaprüfung wird keine Antwort gespeichert.",
+                    List.of()
+            );
+        }
+
         EnovaEditor editor = editorFactory.create();
 
         if (schema != null) {

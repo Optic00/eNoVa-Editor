@@ -153,7 +153,7 @@ class EnovaCliTest {
                 "--file-number", "AZ-81", "--caseworker", "Antonia",
                 "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
 
-        assertTrue(err.contains("Die Antwort konnte nicht geprüft werden und wurde nicht gespeichert."), err);
+        assertTrue(err.contains("--strict verlangt --schema."), err);
         assertEquals(List.of(input), filesInWork());
     }
 
