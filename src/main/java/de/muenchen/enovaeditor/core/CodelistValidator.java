@@ -26,7 +26,8 @@ import java.util.stream.Stream;
  * Geprüft wird jedes Element mit dem Attribut {@code listVersionID}, dessen Codeliste eingerichtet ist:
  * Die Version muss vorhanden sein und der Code in dieser Version vorkommen. Zugeordnet wird über {@code listURI},
  * ohne dieses Attribut über den Elementnamen, der dem Kurznamen der Codeliste ohne Präfix entspricht
- * (zum Beispiel {@code rollenbezeichnung} für {@code gds.rollenbezeichnung}). Codes ohne eingerichtete Codeliste
+ * (zum Beispiel {@code rollenbezeichnung} für {@code gds.rollenbezeichnung}), sonst über den Namen des
+ * Elternelements (zum Beispiel {@code artDesRechtsgeschaefts/art} für {@code enova.artdesrechtsgeschaefts}). Codes ohne eingerichtete Codeliste
  * werden nicht geprüft; das übernimmt gegebenenfalls das Schema.
  */
 public final class CodelistValidator implements MessageValidator {
@@ -137,7 +138,18 @@ public final class CodelistValidator implements MessageValidator {
             return codelists.containsKey(listUri) ? listUri : null;
         }
 
-        String name = element.getLocalName().toLowerCase(Locale.ROOT);
+        String uri = codelistNamed(element.getLocalName());
+
+        // Allgemein benannte Codes wie artDesRechtsgeschaefts/art tragen den Namen der Codeliste am Elternelement.
+        if (uri == null && element.getParentNode() instanceof Element parent) {
+            uri = codelistNamed(parent.getLocalName());
+        }
+
+        return uri;
+    }
+
+    private String codelistNamed(String elementName) {
+        String name = elementName.toLowerCase(Locale.ROOT);
 
         return codelists.keySet().stream()
                 .filter(uri -> {
