@@ -581,6 +581,28 @@ class EnovaCliTest {
     }
 
     @Test
+    void answerTakesAttachmentsAndChecksTheirHash() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Path letter = Files.writeString(Files.createDirectories(tempDir.resolve("anlagen")).resolve("bescheid.pdf"),
+                "%PDF-1.7 synthetisch");
+        String sha256 = java.util.HexFormat.of().formatHex(
+                java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(letter)));
+        String[] decisionsArgs = {"--file-number", "AZ-81", "--caseworker", "Antonia", "--no-html",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"};
+
+        assertEquals(ExitCodes.FAILED, run(concat(new String[]{"answer", input.toString(), "--json",
+                "--attachment", letter.toString(), "--attachment-sha256", "00".repeat(32)}, decisionsArgs)));
+        assertTrue(out.contains("\"code\":\"ATTACHMENT_HASH\""), out);
+        assertEquals(List.of(input), filesInWork());
+
+        assertEquals(ExitCodes.OK, run(concat(new String[]{"answer", input.toString(), "--json",
+                "--attachment", letter.toString(), "--attachment-sha256", sha256}, decisionsArgs)));
+        assertTrue(out.contains("\"attachments\":[{\"file\":" + json(letter)
+                + ",\"fileName\":\"bescheid.pdf\",\"documentId\":\""), out);
+        assertTrue(out.contains("\"sha256\":\"" + sha256 + "\"}]"), out);
+    }
+
+    @Test
     void answerAsJsonWithFailedHtmlViewIsAPartialSuccess() throws Exception {
         Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
         Files.delete(home.applicationDirectory().resolve("Output.htm"));

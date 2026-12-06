@@ -15,6 +15,7 @@ import java.util.List;
  * @param messageId       Nachrichten-ID der Antwort (UUID); {@code null}: der Editor erzeugt eine neue
  * @param createdAt       Erstellungszeitpunkt der Antwort; {@code null}: die aktuelle Zeit der Uhr des Editors
  * @param complete        {@code true}: jedes Ersuchen der Nachricht muss genau einmal beantwortet sein
+ * @param attachments     Dateien, die als weitere Dokumente in die Antwort aufgenommen werden
  */
 public record AnswerRequest(
         String fileNumber,
@@ -23,16 +24,18 @@ public record AnswerRequest(
         List<DecisionChoice> decisions,
         String messageId,
         OffsetDateTime createdAt,
-        boolean complete
+        boolean complete,
+        List<Attachment> attachments
 ) {
 
     public AnswerRequest {
         decisions = decisions == null ? List.of() : List.copyOf(decisions);
+        attachments = attachments == null ? List.of() : List.copyOf(attachments);
     }
 
     /** Eine Antwort mit neuer Nachrichten-ID und dem aktuellen Zeitpunkt, die auch nur einen Teil beantworten darf. */
     public AnswerRequest(String fileNumber, String caseworkerName, Path caseworkersFile, List<DecisionChoice> decisions) {
-        this(fileNumber, caseworkerName, caseworkersFile, decisions, null, null, false);
+        this(fileNumber, caseworkerName, caseworkersFile, decisions, null, null, false, List.of());
     }
 
     /**
@@ -40,11 +43,17 @@ public record AnswerRequest(
      * Gleiche Eingaben ergeben dann eine Antwortdatei mit denselben Bytes.
      */
     public AnswerRequest withIdentity(String messageId, OffsetDateTime createdAt) {
-        return new AnswerRequest(fileNumber, caseworkerName, caseworkersFile, decisions, messageId, createdAt, complete);
+        return new AnswerRequest(fileNumber, caseworkerName, caseworkersFile, decisions, messageId, createdAt, complete, attachments);
+    }
+
+    /** Dieselben Angaben mit diesen Anlagen. */
+    public AnswerRequest withAttachments(List<Attachment> attachments) {
+        return new AnswerRequest(
+                fileNumber, caseworkerName, caseworkersFile, decisions, messageId, createdAt, complete, attachments);
     }
 
     /** Dieselben Angaben mit der Bedingung, dass jedes Ersuchen der Nachricht genau einmal beantwortet ist. */
     public AnswerRequest requiringEveryRequest() {
-        return new AnswerRequest(fileNumber, caseworkerName, caseworkersFile, decisions, messageId, createdAt, true);
+        return new AnswerRequest(fileNumber, caseworkerName, caseworkersFile, decisions, messageId, createdAt, true, attachments);
     }
 }

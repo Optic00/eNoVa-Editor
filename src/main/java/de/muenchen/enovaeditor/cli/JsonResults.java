@@ -1,6 +1,8 @@
 package de.muenchen.enovaeditor.cli;
 
 import de.muenchen.enovaeditor.core.AnswerRejectedException;
+import de.muenchen.enovaeditor.core.AttachedFile;
+import de.muenchen.enovaeditor.core.AttachmentException;
 import de.muenchen.enovaeditor.core.SplitWriteException;
 import de.muenchen.enovaeditor.core.ValidationFailedException;
 import de.muenchen.enovaeditor.core.ValidationFinding;
@@ -52,6 +54,21 @@ final class JsonResults {
         return result;
     }
 
+    static List<Object> attachments(List<AttachedFile> attachments) {
+        List<Object> result = new ArrayList<>();
+
+        for (AttachedFile attached : attachments) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("file", attached.file().toString());
+            entry.put("fileName", attached.fileName());
+            entry.put("documentId", attached.documentId());
+            entry.put("sha256", attached.sha256());
+            result.add(entry);
+        }
+
+        return result;
+    }
+
     static Map<String, Object> error(Throwable problem) {
         Map<String, Object> result = new LinkedHashMap<>();
         List<Object> details = new ArrayList<>();
@@ -62,6 +79,10 @@ final class JsonResults {
             if (appException instanceof AnswerRejectedException rejected) {
                 result.put("code", rejected.reason().name());
                 result.put("requestIndex", rejected.requestIndex());
+            }
+
+            if (appException instanceof AttachmentException rejected) {
+                result.put("code", rejected.reason().name());
             }
 
             for (ErrorDetail detail : appException.details()) {

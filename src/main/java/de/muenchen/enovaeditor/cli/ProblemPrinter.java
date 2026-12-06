@@ -1,6 +1,7 @@
 package de.muenchen.enovaeditor.cli;
 
 import de.muenchen.enovaeditor.core.AnswerRejectedException;
+import de.muenchen.enovaeditor.core.AttachmentException;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 
@@ -20,6 +21,10 @@ final class ProblemPrinter {
             err.println("Fehler: " + appException.getMessage());
 
             if (appException instanceof AnswerRejectedException rejected) {
+                err.println("  Fehlercode: " + rejected.reason());
+            }
+
+            if (appException instanceof AttachmentException rejected) {
                 err.println("  Fehlercode: " + rejected.reason());
             }
 
