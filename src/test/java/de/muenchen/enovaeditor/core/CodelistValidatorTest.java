@@ -71,6 +71,16 @@ class CodelistValidatorTest {
     }
 
     @Test
+    void parentNameSelectsTheCodelistOfAGenericallyNamedCode() throws Exception {
+        String xml = Files.readString(TestHome.copyDemoMessage("xjustiz_nachricht-Test2.xml", tempDir.resolve("test2")))
+                .replaceAll("(?s)(<tns:artDesRechtsgeschaefts>\\s*<tns:art listVersionID=\"1.1\">\\s*<code>)[^<]*",
+                        "$1999");
+
+        assertEquals(List.of(CodelistValidator.CODELIST_CODE_UNKNOWN),
+                codes(validator.validate(load(xml), MessageKind.REQUEST)));
+    }
+
+    @Test
     void codesWithoutASetUpCodelistAreNotChecked() throws Exception {
         String xml = demo.replace("<tns:staat listVersionID=\"6.1\">", "<tns:staat listVersionID=\"0.1\">");
 
