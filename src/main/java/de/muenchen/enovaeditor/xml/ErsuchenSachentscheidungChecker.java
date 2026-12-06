@@ -1,6 +1,7 @@
 package de.muenchen.enovaeditor.xml;
 
 import de.muenchen.enovaeditor.error.AppException;
+import de.muenchen.enovaeditor.error.ErrorDetail;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
@@ -70,6 +71,49 @@ public class ErsuchenSachentscheidungChecker {
                     "Die ausgewählte Nachricht ist kein Ersuchen um Sachentscheidung.",
                     List.of()
             );
+        }
+
+        // Laut Schema gibt es genau einen Gegenstand der Nachricht.
+        int gegenstandCount = 0;
+        for (Node node = fachdaten.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element element
+                    && XJUSTIZ_NAMESPACE.equals(element.getNamespaceURI())
+                    && "auswahl_GegenstandDerNachricht".equals(element.getLocalName())) {
+                gegenstandCount++;
+            }
+        }
+
+        if (gegenstandCount != 1) {
+            throw new AppException(
+                    "Die Nachricht enthält mehr als einen Gegenstand der Nachricht. "
+                            + "Solche Nachrichten sind nicht schemakonform und werden nicht unterstützt.",
+                    List.of(new ErrorDetail("Anzahl", String.valueOf(gegenstandCount)))
+            );
+        }
+
+        // Ein Ersuchen enthält keine Sachentscheidung, auch nicht an anderer Stelle der Fachdaten.
+        if (fachdaten.getElementsByTagNameNS(XJUSTIZ_NAMESPACE, "sachentscheidung").getLength() > 0) {
+            throw new AppException(
+                    "Die Nachricht enthält neben den Ersuchen um Sachentscheidung bereits eine Sachentscheidung. "
+                            + "Solche Nachrichten sind nicht schemakonform und werden nicht unterstützt.",
+                    List.of()
+            );
+        }
+
+        // Laut Schema enthält der Gegenstand der Nachricht entweder Ersuchen oder Sachentscheidungen.
+        // Eine Nachricht, die neben den Ersuchen weitere Inhalte (z. B. eine Sachentscheidung) enthält,
+        // wird abgelehnt, damit solche Inhalte nicht unbemerkt in die Antwort gelangen.
+        for (Node node = gegenstand.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element element
+                    && !(XJUSTIZ_NAMESPACE.equals(element.getNamespaceURI())
+                    && "ersuchenSachentscheidung".equals(element.getLocalName()))) {
+                throw new AppException(
+                        "Die Nachricht enthält neben den Ersuchen um Sachentscheidung weitere Angaben im "
+                                + "Gegenstand der Nachricht. Solche Nachrichten sind nicht schemakonform und "
+                                + "werden nicht unterstützt.",
+                        List.of(new ErrorDetail("Unerwartetes Element", element.getLocalName()))
+                );
+            }
         }
 
         Element nachrichtenkopf =
