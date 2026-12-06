@@ -385,6 +385,6 @@
     <xsl:template match="tns:fachdaten/tns:auswahl_GegenstandDerNachricht/tns:ersuchenSachentscheidung[position() > 1]"/>
 
     <!-- Sachentscheidungen aus der Eingabe werden nie übernommen; die Antwort enthält nur die im Formular ausgewählten Entscheidungen. -->
-    <xsl:template match="tns:fachdaten/tns:auswahl_GegenstandDerNachricht/tns:sachentscheidung"/>
+    <xsl:template match="tns:fachdaten//tns:sachentscheidung"/>
 
 </xsl:stylesheet>

@@ -73,6 +73,33 @@ public class ErsuchenSachentscheidungChecker {
             );
         }
 
+        // Laut Schema gibt es genau einen Gegenstand der Nachricht.
+        int gegenstandCount = 0;
+        for (Node node = fachdaten.getFirstChild(); node != null; node = node.getNextSibling()) {
+            if (node instanceof Element element
+                    && XJUSTIZ_NAMESPACE.equals(element.getNamespaceURI())
+                    && "auswahl_GegenstandDerNachricht".equals(element.getLocalName())) {
+                gegenstandCount++;
+            }
+        }
+
+        if (gegenstandCount != 1) {
+            throw new AppException(
+                    "Die Nachricht enthält mehr als einen Gegenstand der Nachricht. "
+                            + "Solche Nachrichten sind nicht schemakonform und werden nicht unterstützt.",
+                    List.of(new ErrorDetail("Anzahl", String.valueOf(gegenstandCount)))
+            );
+        }
+
+        // Ein Ersuchen enthält keine Sachentscheidung, auch nicht an anderer Stelle der Fachdaten.
+        if (fachdaten.getElementsByTagNameNS(XJUSTIZ_NAMESPACE, "sachentscheidung").getLength() > 0) {
+            throw new AppException(
+                    "Die Nachricht enthält neben den Ersuchen um Sachentscheidung bereits eine Sachentscheidung. "
+                            + "Solche Nachrichten sind nicht schemakonform und werden nicht unterstützt.",
+                    List.of()
+            );
+        }
+
         // Laut Schema enthält der Gegenstand der Nachricht entweder Ersuchen oder Sachentscheidungen.
         // Eine Nachricht, die neben den Ersuchen weitere Inhalte (z. B. eine Sachentscheidung) enthält,
         // wird abgelehnt, damit solche Inhalte nicht unbemerkt in die Antwort gelangen.

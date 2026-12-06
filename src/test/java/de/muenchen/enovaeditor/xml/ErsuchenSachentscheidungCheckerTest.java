@@ -4,6 +4,7 @@ import de.muenchen.enovaeditor.error.AppException;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
+import org.w3c.dom.Node;
 
 import java.io.File;
 
@@ -33,6 +34,24 @@ class ErsuchenSachentscheidungCheckerTest {
         Element decision = input.createElementNS("http://www.xjustiz.de", "tns:sachentscheidung");
         xpathReader.findNodes(input, "//tns:fachdaten/tns:auswahl_GegenstandDerNachricht")
                 .getFirst().appendChild(decision);
+
+        assertThrows(AppException.class, () -> checker.check(input));
+    }
+
+    @Test
+    void rejectsDecisionOutsideOfSubject() throws Exception {
+        Document input = xmlLoader.load(INPUT);
+        Element decision = input.createElementNS("http://www.xjustiz.de", "tns:sachentscheidung");
+        xpathReader.findNodes(input, "//tns:fachdaten").getFirst().appendChild(decision);
+
+        assertThrows(AppException.class, () -> checker.check(input));
+    }
+
+    @Test
+    void rejectsSecondSubject() throws Exception {
+        Document input = xmlLoader.load(INPUT);
+        Node subject = xpathReader.findNodes(input, "//tns:fachdaten/tns:auswahl_GegenstandDerNachricht").getFirst();
+        subject.getParentNode().appendChild(subject.cloneNode(true));
 
         assertThrows(AppException.class, () -> checker.check(input));
     }
