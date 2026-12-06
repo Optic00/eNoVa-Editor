@@ -111,9 +111,12 @@ def seite_bewerten(name: str, ordner: Path, fall_ordner: Path, soll: dict, xsd: 
         else:
             seite.soll_text = f"{seite.status} statt REJECTED"
 
+    luecke = bekannte.get((fall, name))
     if not seite.soll_ok:
-        seite.bekannt = bekannte.get((fall, name))
-    elif (fall, name) in bekannte:
+        # Eine bekannte Lücke deckt nur genau das beschriebene Verhalten, nie einen technischen Fehler.
+        if luecke and seite.status == luecke["status"]:
+            seite.bekannt = luecke["reason"]
+    elif luecke:
         seite.notes.append("Als bekannte Lücke geführt, verhält sich aber wie Soll: Eintrag in "
                            "bekannte-luecken.json prüfen und entfernen.")
         seite.geschlossen = True
@@ -148,7 +151,12 @@ def bekannte_lesen(pfad: Path | None) -> dict:
     if pfad is None or not pfad.is_file() or pfad.stat().st_size == 0:
         return {}
     daten = json.loads(pfad.read_text(encoding="utf-8"))
-    return {(e["case"], e["side"]): e["reason"] for e in daten.get("knownGaps", [])}
+    luecken = {}
+    for e in daten.get("knownGaps", []):
+        if e.get("status") not in ("ACCEPTED", "REJECTED"):
+            raise VertragsFehler(f"{pfad}: knownGaps[{e.get('case')}] braucht status ACCEPTED oder REJECTED")
+        luecken[(e["case"], e["side"])] = {"status": e["status"], "reason": e["reason"]}
+    return luecken
 
 
 def vergleichen(faelle: Path, a: tuple[str, Path], b: tuple[str, Path] | None,

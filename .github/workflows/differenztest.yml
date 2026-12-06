@@ -49,6 +49,11 @@ jobs:
           git clone --depth 1 https://github.com/FinnFreiheit/Profilierer "$RUNNER_TEMP/profilierer"
           echo "XSD=$RUNNER_TEMP/profilierer/public/schemas/3.6.2/xjustiz_2900_dabag_3_3.xsd" >> "$GITHUB_ENV"
 
+      - name: Build the CLI once
+        run: |
+          ./mvnw -B -DskipTests package
+          ./mvnw -B dependency:build-classpath -Dmdep.outputFile=target/differenztest-classpath.txt
+
       - name: Answer all cases with the CLI
         working-directory: differenztest
         run: python -m enova_diff muenchen --cli ./cli-aus-quellen.sh --ausgabe ergebnisse/muenchen

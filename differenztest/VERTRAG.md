@@ -124,7 +124,7 @@ Mit `--xsd` wird jede Antwort zusätzlich gegen das XJustiz-Schema geprüft (bra
 | Bewertung | Wann |
 |---|---|
 | `OK` | Jede Seite entspricht dem Soll, und bei beiderseitiger Annahme sind die Fachdaten gleich. |
-| `BEKANNT` | Eine Seite weicht vom Soll ab, aber genau diese Abweichung steht in `bekannte-luecken.json`. |
+| `BEKANNT` | Eine Seite weicht vom Soll ab, aber genau dieses Verhalten (Fall, Seite, Status) steht in `bekannte-luecken.json`. Ein `ERROR` ist nie bekannt. |
 | `ABWEICHUNG` | alles andere, insbesondere jeder Fachunterschied bei beiderseitiger Annahme |
 
 Der Vergleich endet mit 0, wenn es keine `ABWEICHUNG` gibt, sonst mit 1. Eine bekannte

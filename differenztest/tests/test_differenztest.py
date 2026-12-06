@@ -123,7 +123,8 @@ class VergleichTest(Temp):
         _ergebnis(self.tmp / "muenchen", "F6_rollennummer_doppelt", "ACCEPTED", antwort=BEISPIEL)
         bekannt = self.tmp / "bekannt.json"
         bekannt.write_text(json.dumps({"knownGaps": [
-            {"case": "F6_rollennummer_doppelt", "side": "muenchen", "reason": "keine Prüfung"}]}))
+            {"case": "F6_rollennummer_doppelt", "side": "muenchen", "status": "ACCEPTED",
+             "reason": "keine Prüfung"}]}))
 
         ergebnisse = vergleich.vergleichen(self.faelle, ("portal", self.tmp / "portal"),
                                            ("muenchen", self.tmp / "muenchen"), bekannt=bekannt)
@@ -135,11 +136,21 @@ class VergleichTest(Temp):
         _ergebnis(self.tmp / "muenchen", "F4_entscheidung_unzulaessig", "REJECTED", ["DECISION_NOT_ALLOWED"])
         bekannt = self.tmp / "bekannt.json"
         bekannt.write_text(json.dumps({"knownGaps": [
-            {"case": "F4_entscheidung_unzulaessig", "side": "muenchen", "reason": "alt"}]}))
+            {"case": "F4_entscheidung_unzulaessig", "side": "muenchen", "status": "ACCEPTED",
+             "reason": "alt"}]}))
         ergebnisse = vergleich.vergleichen(self.faelle, ("muenchen", self.tmp / "muenchen"), None, bekannt=bekannt)
         f4 = next(e for e in ergebnisse if e.fall == "F4_entscheidung_unzulaessig")
         self.assertEqual(f4.bewertung, "OK")
         self.assertIn("geschlossen", vergleich.bericht_markdown(ergebnisse, "muenchen", None))
+
+    def test_technischer_fehler_ist_keine_bekannte_luecke(self):
+        _ergebnis(self.tmp / "muenchen", "F6_rollennummer_doppelt", "ERROR", ["OTHER"])
+        bekannt = self.tmp / "bekannt.json"
+        bekannt.write_text(json.dumps({"knownGaps": [
+            {"case": "F6_rollennummer_doppelt", "side": "muenchen", "status": "ACCEPTED", "reason": "x"}]}))
+        ergebnisse = vergleich.vergleichen(self.faelle, ("muenchen", self.tmp / "muenchen"), None, bekannt=bekannt)
+        f6 = next(e for e in ergebnisse if e.fall == "F6_rollennummer_doppelt")
+        self.assertEqual(f6.bewertung, "ABWEICHUNG")
 
     def test_portal_weicht_vom_soll_ab(self):
         _ergebnis(self.tmp / "portal", "F4_entscheidung_unzulaessig", "ACCEPTED", antwort=BEISPIEL)
