@@ -1,6 +1,18 @@
 @startuml
 title eNoVA-Editor – aktueller Programmablauf
 
+legend top right
+    Die fachlichen Schritte (laden, prüfen, HTML erzeugen,
+    transformieren, aufteilen, speichern) führt der Kern
+    de.muenchen.enovaeditor.core.EnovaEditor aus.
+    MainController wählt Dateien aus, zeigt Dialoge
+    und öffnet den Browser.
+
+    Die Kommandozeile (eNoVA-editor-cli mit den Befehlen
+    check, answer und split) nutzt denselben Kern,
+    öffnet keinen Browser und fragt nicht nach.
+end legend
+
 start
 
 
