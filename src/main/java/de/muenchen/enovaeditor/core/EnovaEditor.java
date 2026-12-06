@@ -741,8 +741,11 @@ public final class EnovaEditor {
     }
 
     // Eine Anlage darf keinen Dateinamen tragen, den die Antwort schon nennt, etwa xjustiz_nachricht.xml.
+    // Unter diesen Namen wird die Antwort selbst samt Signatur versendet, auch wenn die Antwort sie nicht nennt.
+    private static final Set<String> RESERVED_FILE_NAMES = Set.of("xjustiz_nachricht.xml", "xjustiz_nachricht.xml.pkcs7");
+
     private static void requireUnusedFileNames(Document answer, List<AttachedFile> attachments) throws AppException {
-        Set<String> used = new HashSet<>();
+        Set<String> used = new HashSet<>(RESERVED_FILE_NAMES);
         var names = answer.getElementsByTagNameNS("http://www.xjustiz.de", "dateiname");
 
         for (int i = 0; i < names.getLength(); i++) {
