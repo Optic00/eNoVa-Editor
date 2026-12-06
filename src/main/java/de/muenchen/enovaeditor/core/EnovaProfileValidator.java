@@ -33,6 +33,14 @@ public final class EnovaProfileValidator implements MessageValidator {
 
     private static final String XJUSTIZ = "http://www.xjustiz.de";
 
+    /**
+     * Name dieser Prüfung im Ergebnis. Ohne {@code @Override}, damit die Klasse auch ohne
+     * {@code MessageValidator#name()} übersetzbar bleibt; mit ihr wird die Prüfung als „profile“ ausgewiesen.
+     */
+    public String name() {
+        return "profile";
+    }
+
     @Override
     public List<ValidationFinding> validate(Document document, MessageKind kind) {
         List<ValidationFinding> findings = new ArrayList<>();
