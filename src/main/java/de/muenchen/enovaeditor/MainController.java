@@ -11,6 +11,9 @@ import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.config.state.EditorStateStore;
 import de.muenchen.enovaeditor.core.EditorConfiguration;
 import de.muenchen.enovaeditor.core.EditorHome;
+import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.OpenedMessage;
+import de.muenchen.enovaeditor.core.Request;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.error.ProblemDialog;
@@ -37,7 +40,6 @@ import javafx.scene.text.Text;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 import org.w3c.dom.Document;
-import org.w3c.dom.Node;
 
 import java.io.File;
 import java.io.IOException;
@@ -58,7 +60,6 @@ public class MainController {
     private static final double CASEWORKER_WIDTH_PADDING = 50;
 
     private final BrowserOpener browserOpener = new BrowserOpener();
-    private final XmlLoader xmlLoader = new XmlLoader();
     private final ErsuchenSachentscheidungChecker checker = new ErsuchenSachentscheidungChecker();
     private final TemplateLoader templateLoader = new TemplateLoader();
     private final XPathTemplateRenderer templateRenderer = new XPathTemplateRenderer();
@@ -67,18 +68,17 @@ public class MainController {
     private final XmlWriter xmlWriter = new XmlWriter();
     private final CaseworkerConfigLoader caseworkerConfigLoader = new CaseworkerConfigLoader();
     private final ManufacturerInfoLoader manufacturerInfoLoader = new ManufacturerInfoLoader();
-    private final ErsuchenSachentscheidungReader ersuchenSachentscheidungReader = new ErsuchenSachentscheidungReader();
     private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
     private final EditorStateStore editorStateStore = new EditorStateStore();
 
-    private final ObjectProperty<Document> openedDocument = new SimpleObjectProperty<>(null);
+    private final ObjectProperty<OpenedMessage> openedMessage = new SimpleObjectProperty<>(null);
 
     private final BooleanProperty decisionMissing = new SimpleBooleanProperty(true);
     private final List<DecisionRow> decisionRows = new ArrayList<>();
-    private Path openedXmlPath;
     private Path lastXmlDirectory;
     private Path caseworkersFile;
     private boolean caseworkersFromInstallationDirectory;
+    private EnovaEditor editor;
     private EditorHome home;
     private EditorConfiguration configuration;
     @FXML
@@ -137,7 +137,8 @@ public class MainController {
 
     public void loadStartupConfiguration() throws AppException {
         home = EditorHome.detect();
-        configuration = EditorConfiguration.load(home.applicationDirectory());
+        editor = EnovaEditor.load(home);
+        configuration = editor.configuration();
         senderNameLabel.setText(configuration.senderName());
         loadCaseworkers();
         updateAddRequestItems();
@@ -174,27 +175,14 @@ public class MainController {
 
         setSplitControlsVisible(false);
 
-        openedDocument.set(null);
-        openedXmlPath = null;
+        openedMessage.set(null);
 
         Path outputHtml = null;
 
         try {
-            Document document = xmlLoader.load(selectedFile);
+            OpenedMessage message = editor.open(selectedXmlPath);
 
-            checker.check(document);
-
-            int anzahlFlurstuecke = flurstueckSplitter.countFlurstuecke(document);
-
-            List<Node> requests = ersuchenSachentscheidungReader.read(document);
-
-            TemplateSource inputTemplate = templateLoader.loadInputTemplate();
-
-            String renderedHtml = templateRenderer.render(inputTemplate, document);
-
-            Path outputHtmlPath = OutputPathUtil.createOutputPath(selectedXmlPath, ".htm");
-
-            outputHtml = htmlWriter.write(renderedHtml, outputHtmlPath);
+            outputHtml = editor.writePreview(message);
 
             openHtmlInBrowser(
                     outputHtml,
@@ -202,18 +190,16 @@ public class MainController {
                     List.of(new ErrorDetail("HTML-Datei", outputHtml.toString()))
             );
 
-            createDecisionFields(requests);
+            createDecisionFields(editor.requests(message));
 
             updateFileStatus(selectedXmlPath);
             clearFormFields();
-            openedDocument.set(document);
-            openedXmlPath = selectedXmlPath;
+            openedMessage.set(message);
 
-            setSplitControlsVisible(anzahlFlurstuecke > 1);
+            setSplitControlsVisible(message.canBeSplit());
 
         } catch (Exception exception) {
-            openedDocument.set(null);
-            openedXmlPath = null;
+            openedMessage.set(null);
             updateFileStatus(null);
 
             clearFormFields();
@@ -243,7 +229,7 @@ public class MainController {
         OutputPathUtil.OutputPaths outputPaths;
 
         try {
-            Document inputDocument = openedDocument.get();
+            Document inputDocument = openedMessage.get().document();
 
             ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
 
@@ -259,7 +245,7 @@ public class MainController {
             AnswerParameters parameters = new AnswerParameters(fileNumber.getText(), UUID.randomUUID().toString(), manufacturerInfo, selectedCaseworker.name(), caseworkersFile.toUri().toString(), decisions);
 
             answerDocument = answerTransformer.transform(inputDocument, parameters);
-            outputPaths = OutputPathUtil.createOutputPaths(openedXmlPath, "Output");
+            outputPaths = OutputPathUtil.createOutputPaths(openedMessage.get().path(), "Output");
             xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
         } catch (Exception exception) {
             ProblemDialog.show(
@@ -306,14 +292,16 @@ public class MainController {
         List<Path> savedFiles = new ArrayList<>();
 
         try {
-            Document inputDocument = openedDocument.get();
+            OpenedMessage message = openedMessage.get();
 
-            if (inputDocument == null || openedXmlPath == null) {
+            if (message == null) {
                 throw new AppException(
                         "Es ist keine XML-Datei zum Aufteilen geöffnet.",
                         List.of()
                 );
             }
+
+            Document inputDocument = message.document();
 
             int anzahlFlurstuecke = flurstueckSplitter.countFlurstuecke(inputDocument);
 
@@ -409,7 +397,7 @@ public class MainController {
             }
 
             Path outputBase = OutputPathUtil.createOutputPath(
-                    openedXmlPath,
+                    message.path(),
                     "Split",
                     ""
             );
@@ -427,10 +415,10 @@ public class MainController {
         } catch (Exception exception) {
             List<ErrorDetail> details = new ArrayList<>();
 
-            if (openedXmlPath != null) {
+            if (openedMessage.get() != null) {
                 details.add(new ErrorDetail(
                         "Ausgangsdatei",
-                        openedXmlPath.toString()
+                        openedMessage.get().path().toString()
                 ));
             }
 
@@ -488,12 +476,12 @@ public class MainController {
     protected void onAddRequest() {
         CodelistEntry request = addRequestComboBox.getValue();
 
-        if (openedDocument.get() == null || request == null) {
+        if (openedMessage.get() == null || request == null) {
             return;
         }
 
         try {
-            addDecisionRow(request.code());
+            addDecisionRow(editor.request(request.code()));
             addRequestComboBox.setValue(null);
         } catch (AppException exception) {
             ProblemDialog.show(
@@ -565,24 +553,21 @@ public class MainController {
         });
     }
 
-    private void createDecisionFields(List<Node> requests) throws AppException {
+    private void createDecisionFields(List<Request> requests) {
 
         clearDecisionUi();
 
-        List<String> requestCodes = readRequestCodes(requests);
-
-        for (String requestCode : requestCodes) {
-            addDecisionRow(requestCode);
+        for (Request request : requests) {
+            addDecisionRow(request);
         }
 
         multipleDecisionBox.setVisible(true);
         multipleDecisionBox.setManaged(true);
     }
 
-    private void addDecisionRow(String requestCode) throws AppException {
-        List<CodelistEntry> allowedDecisionEntries = configuration.allowedDecisions(requestCode);
-        ComboBox<CodelistEntry> comboBox = createDecisionComboBox(allowedDecisionEntries);
-        decisionRows.add(new DecisionRow(requestCode, comboBox));
+    private void addDecisionRow(Request request) {
+        ComboBox<CodelistEntry> comboBox = createDecisionComboBox(request.allowedDecisions());
+        decisionRows.add(new DecisionRow(request.code(), comboBox));
         refreshDecisionRows();
     }
 
@@ -631,33 +616,6 @@ public class MainController {
         comboBox.valueProperty().addListener((observable, oldValue, newValue) -> updateDecisionMissing());
 
         return comboBox;
-    }
-
-    private List<String> readRequestCodes(List<Node> requests) throws AppException {
-
-        List<String> requestCodes = new ArrayList<>();
-
-        for (Node request : requests) {
-            String requestCode = ersuchenSachentscheidungReader.readRequestCode(request);
-
-            if (!configuration.hasDecisionMapping(requestCode)) {
-                throw new AppException(
-                        "Für das Ersuchen ist keine Entscheidungszuordnung konfiguriert.",
-                        List.of(new ErrorDetail("Request-Code", requestCode))
-                );
-            }
-
-            if (!configuration.hasRequestLabel(requestCode)) {
-                throw new AppException(
-                        "Für das Ersuchen ist keine Bezeichnung konfiguriert.",
-                        List.of(new ErrorDetail("Request-Code", requestCode))
-                );
-            }
-
-            requestCodes.add(requestCode);
-        }
-
-        return requestCodes;
     }
 
     private void updateDecisionMissing() {
@@ -997,8 +955,7 @@ public class MainController {
         clearFormFields();
         clearDecisionUi();
 
-        openedDocument.set(null);
-        openedXmlPath = null;
+        openedMessage.set(null);
 
         updateFileStatus(null);
         setSplitControlsVisible(false);
@@ -1014,14 +971,14 @@ public class MainController {
 
         BooleanBinding caseworkerMissing = caseworkerComboBox.getSelectionModel().selectedItemProperty().isNull();
 
-        generateAnswer.disableProperty().bind(fileNumberMissing.or(caseworkerMissing).or(decisionMissing).or(openedDocument.isNull()));
+        generateAnswer.disableProperty().bind(fileNumberMissing.or(caseworkerMissing).or(decisionMissing).or(openedMessage.isNull()));
     }
 
     private void setupDecisionFieldsDisabledBinding() {
-        fileNumber.disableProperty().bind(openedDocument.isNull());
-        caseworkerComboBox.disableProperty().bind(openedDocument.isNull());
-        addRequestComboBox.disableProperty().bind(openedDocument.isNull());
-        addRequestButton.disableProperty().bind(openedDocument.isNull().or(addRequestComboBox.valueProperty().isNull()));
+        fileNumber.disableProperty().bind(openedMessage.isNull());
+        caseworkerComboBox.disableProperty().bind(openedMessage.isNull());
+        addRequestComboBox.disableProperty().bind(openedMessage.isNull());
+        addRequestButton.disableProperty().bind(openedMessage.isNull().or(addRequestComboBox.valueProperty().isNull()));
     }
 
     private record DecisionRow(String requestCode, ComboBox<CodelistEntry> decisionComboBox) {
