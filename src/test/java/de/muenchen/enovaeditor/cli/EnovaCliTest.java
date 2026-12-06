@@ -322,6 +322,56 @@ class EnovaCliTest {
     }
 
     @Test
+    void answerWithPositionsReportsWrongPositionsPrecisely() throws Exception {
+        Path input = messageWithRequests("018", "018");
+        String[] base = {"answer", input.toString(), "--json", "--file-number", "AZ-81", "--caseworker", "Antonia"};
+
+        assertEquals(ExitCodes.FAILED, run(concat(base, new String[]{"--decision", "1:018=001", "--decision", "3:018=003"})));
+        assertTrue(out.contains("\"code\":\"REQUEST_INDEX_UNKNOWN\",\"requestIndex\":3"), out);
+
+        assertEquals(ExitCodes.FAILED, run(concat(base, new String[]{"--decision", "1:018=001", "--decision", "2:011=019"})));
+        assertTrue(out.contains("\"code\":\"ANSWER_MISMATCH\",\"requestIndex\":2"), out);
+
+        assertEquals(ExitCodes.FAILED, run(concat(base, new String[]{"--decision", "1:018=001", "--decision", "1:018=003"})));
+        assertTrue(out.contains("\"code\":\"ANSWER_DUPLICATE\",\"requestIndex\":1"), out);
+
+        assertEquals(ExitCodes.FAILED, run(concat(base,
+                new String[]{"--decision", "99999999999999999999:018=001", "--decision", "2:018=003"})));
+        assertTrue(out.contains("\"code\":\"REQUEST_INDEX_UNKNOWN\""), out);
+
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void omitWithPositionWorksWithoutPositionedDecisions() throws Exception {
+        Path input = messageWithRequests("011", "012");
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--no-html",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "018=001", "--omit", "1:011", "--omit", "2:012"));
+        assertEquals(List.of("001"), decisionCodes(work.resolve("ersuchen-Output-" + TestHome.TIMESTAMP + ".xml")));
+
+        Files.delete(work.resolve("ersuchen-Output-" + TestHome.TIMESTAMP + ".xml"));
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(), "--json",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "2:012=021", "--omit", "1:012"));
+        assertTrue(out.contains("\"code\":\"ANSWER_MISMATCH\",\"requestIndex\":1"), out);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void addedQuestionWithPositionsComesAfterTheRequestsOfTheMessage() throws Exception {
+        Path input = messageWithRequests("018", "018");
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--no-html",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "2:018=003", "--decision", "1:018=001"));
+        assertEquals(List.of("001", "003", "019"),
+                decisionCodes(work.resolve("ersuchen-Output-" + TestHome.TIMESTAMP + ".xml")));
+    }
+
+    @Test
     void answerChecksOmittedRequestsAgainstTheMessage() throws Exception {
         Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
 
