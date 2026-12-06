@@ -4,6 +4,8 @@ import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.core.EditorHome;
 import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.EnovaProfileValidator;
+import de.muenchen.enovaeditor.core.MessageValidator;
 import de.muenchen.enovaeditor.core.SplitWriteException;
 import de.muenchen.enovaeditor.core.ValidationFinding;
 import de.muenchen.enovaeditor.core.ValidationReport;
@@ -17,6 +19,8 @@ import picocli.CommandLine.Spec;
 import picocli.CommandLine.Model.CommandSpec;
 
 import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Kommandozeile des eNoVA-Editors. Sie nutzt dieselbe Fachlogik und dieselbe Konfiguration wie die Oberfläche,
@@ -57,6 +61,11 @@ public final class EnovaCli implements Runnable {
     @Option(names = "--json", scope = ScopeType.INHERIT,
             description = "Gibt das Ergebnis als ein JSON-Objekt auf der Standardausgabe aus, auch bei Fehlern.")
     private boolean json;
+
+    @Option(names = "--profile", scope = ScopeType.INHERIT,
+            description = "Prüft Nachricht und Antwort zusätzlich auf eNoVA-Regeln, die das Schema nicht abdeckt: "
+                    + "Urkundendaten vorhanden, Rollen- und Beteiligtennummern eindeutig, Verweise auf Rollen gültig.")
+    private boolean profile;
 
     private EnovaCli(EditorFactory editorFactory) {
         this.editorFactory = editorFactory;
@@ -120,7 +129,16 @@ public final class EnovaCli implements Runnable {
     }
 
     EnovaEditor editor() throws AppException {
-        return editorFactory.create();
+        EnovaEditor editor = editorFactory.create();
+
+        if (!profile) {
+            return editor;
+        }
+
+        List<MessageValidator> validators = new ArrayList<>(editor.validators());
+        validators.add(new EnovaProfileValidator());
+
+        return editor.withValidators(validators);
     }
 
     PrintWriter out() {
@@ -152,7 +170,8 @@ public final class EnovaCli implements Runnable {
                 out.println("Prüfung " + subject + ": " + validation.findings().size() + " Befund(e)");
 
                 for (ValidationFinding finding : validation.findings()) {
-                    out.println("  " + position(finding) + finding.message());
+                    out.println("  " + position(finding) + finding.message()
+                            + (finding.code() == null ? "" : " [" + finding.code() + "]"));
                 }
             }
             case NOT_CHECKED -> out.println("Prüfung " + subject + ": nicht durchgeführt"

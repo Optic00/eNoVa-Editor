@@ -114,6 +114,21 @@ class EnovaCliTest {
     }
 
     @Test
+    void checkWithProfileReportsDuplicateRoleNumbers() throws Exception {
+        Path demo = TestHome.copyDemoMessage(SEVERAL_REQUESTS, tempDir.resolve("demo"));
+        Files.createDirectories(work);
+        Path input = Files.writeString(work.resolve("ersuchen.xml"), Files.readString(demo)
+                .replace("<tns:rollennummer>4</tns:rollennummer>", "<tns:rollennummer>3</tns:rollennummer>"));
+
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--profile"));
+        assertTrue(out.contains("Prüfung der Nachricht: 1 Befund(e)"), out);
+        assertTrue(out.contains("[ROLE_NUMBER_DUPLICATE]"), out);
+
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--profile", "--json"));
+        assertTrue(out.contains("\"code\":\"ROLE_NUMBER_DUPLICATE\""), out);
+    }
+
+    @Test
     void checkFailsForAFileThatIsNotARequest() throws Exception {
         Path input = Files.writeString(Files.createDirectories(work).resolve("anderes.xml"), "<brief/>");
 
@@ -412,7 +427,7 @@ class EnovaCliTest {
         assertSingleJsonObject();
         assertTrue(out.contains("\"preview\":null"), out);
         assertTrue(out.contains("\"validation\":{\"status\":\"INVALID\",\"findings\":"
-                + "[{\"message\":\"Element \\\"x\\\" fehlt\",\"line\":12,\"column\":4}]"), out);
+                + "[{\"message\":\"Element \\\"x\\\" fehlt\",\"line\":12,\"column\":4,\"code\":null}]"), out);
     }
 
     @Test
