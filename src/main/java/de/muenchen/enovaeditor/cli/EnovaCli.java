@@ -2,6 +2,7 @@ package de.muenchen.enovaeditor.cli;
 
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
+import de.muenchen.enovaeditor.core.CodelistValidator;
 import de.muenchen.enovaeditor.core.EditorHome;
 import de.muenchen.enovaeditor.core.EnovaEditor;
 import de.muenchen.enovaeditor.core.EnovaProfileValidator;
@@ -67,6 +68,11 @@ public final class EnovaCli implements Runnable {
                     + "Urkundendaten vorhanden, Rollen- und Beteiligtennummern eindeutig, Verweise auf Rollen gültig.")
     private boolean profile;
 
+    @Option(names = "--codelists", scope = ScopeType.INHERIT,
+            description = "Prüft Nachricht und Antwort zusätzlich gegen die eingerichteten Codelisten "
+                    + "(Ordner codelists): Version vorhanden und Code in dieser Version enthalten.")
+    private boolean codelists;
+
     private EnovaCli(EditorFactory editorFactory) {
         this.editorFactory = editorFactory;
     }
@@ -131,12 +137,19 @@ public final class EnovaCli implements Runnable {
     EnovaEditor editor() throws AppException {
         EnovaEditor editor = editorFactory.create();
 
-        if (!profile) {
+        if (!profile && !codelists) {
             return editor;
         }
 
         List<MessageValidator> validators = new ArrayList<>(editor.validators());
-        validators.add(new EnovaProfileValidator());
+
+        if (profile) {
+            validators.add(new EnovaProfileValidator());
+        }
+
+        if (codelists) {
+            validators.add(CodelistValidator.fromDirectory(editor.home().applicationDirectory().resolve("codelists")));
+        }
 
         return editor.withValidators(validators);
     }
