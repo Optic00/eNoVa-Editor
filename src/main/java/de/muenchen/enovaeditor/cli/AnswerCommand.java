@@ -17,6 +17,7 @@ import picocli.CommandLine.ParentCommand;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Callable;
@@ -48,12 +49,16 @@ final class AnswerCommand implements Callable<Integer> {
     private String caseworker;
 
     @Option(names = "--decision", paramLabel = "ERSUCHEN=ENTSCHEIDUNG",
-            description = "Sachentscheidung zu einem Ersuchen, zum Beispiel 011=019. Je Ersuchen einmal angeben. "
-                    + "Die Reihenfolge der Angaben ist die Reihenfolge in der Antwort.")
+            description = "Sachentscheidung zu einem Ersuchen, zum Beispiel 011=019. Je Ersuchen einmal angeben, "
+                    + "bei einem Ersuchen, das die Nachricht mehrfach enthält, je Vorkommen. "
+                    + "Die Reihenfolge der Angaben ist die Reihenfolge in der Antwort. "
+                    + "Eine Entscheidung zu einem Ersuchen, das die Nachricht nicht enthält, wird hinzugefügt "
+                    + "wie mit „Frage hinzufügen“ in der Oberfläche.")
     private List<String> decisions = new ArrayList<>();
 
     @Option(names = "--omit", paramLabel = "ERSUCHEN",
-            description = "Ersuchen der Nachricht, das ausdrücklich nicht beantwortet wird.")
+            description = "Ersuchen der Nachricht, das ausdrücklich nicht beantwortet wird; "
+                    + "bei einem mehrfach enthaltenen Ersuchen alle Vorkommen.")
     private List<String> omitted = new ArrayList<>();
 
     @Option(names = "--no-html",
@@ -115,6 +120,10 @@ final class AnswerCommand implements Callable<Integer> {
                 html = editor.writeAnswerPreview(answer);
             } catch (AppException exception) {
                 htmlProblem = exception;
+
+                if (cli.stackTrace()) {
+                    exception.printStackTrace(cli.err());
+                }
             }
         }
 
@@ -159,13 +168,24 @@ final class AnswerCommand implements Callable<Integer> {
     }
 
     // In der Oberfläche steht jedes Ersuchen sichtbar im Formular. Hier darf keines unbemerkt fehlen.
+    // Ein Ersuchen, das die Nachricht mehrfach enthält, braucht ebenso viele Entscheidungen, in der Reihenfolge der Nachricht.
     private void requireDecisionForEveryRequest(OpenedMessage message, List<DecisionChoice> choices)
             throws AppException {
 
-        List<String> answered = choices.stream().map(DecisionChoice::requestCode).toList();
+        Map<String, Long> requested = message.requestCodes().stream()
+                .collect(Collectors.groupingBy(code -> code, LinkedHashMap::new, Collectors.counting()));
+        Map<String, Long> answered = choices.stream()
+                .collect(Collectors.groupingBy(DecisionChoice::requestCode, LinkedHashMap::new, Collectors.counting()));
 
         for (String omittedCode : omitted) {
-            if (answered.contains(omittedCode)) {
+            if (!requested.containsKey(omittedCode)) {
+                throw new AppException(
+                        "Das mit --omit angegebene Ersuchen ist in der Nachricht nicht enthalten.",
+                        List.of(new ErrorDetail("Request-Code", omittedCode))
+                );
+            }
+
+            if (answered.containsKey(omittedCode)) {
                 throw new AppException(
                         "Ein Ersuchen ist zugleich mit --decision beantwortet und mit --omit weggelassen.",
                         List.of(new ErrorDetail("Request-Code", omittedCode))
@@ -173,12 +193,31 @@ final class AnswerCommand implements Callable<Integer> {
             }
         }
 
-        for (String requestCode : message.requestCodes()) {
-            if (!answered.contains(requestCode) && !omitted.contains(requestCode)) {
+        for (Map.Entry<String, Long> request : requested.entrySet()) {
+            String requestCode = request.getKey();
+            long decisionCount = answered.getOrDefault(requestCode, 0L);
+
+            if (omitted.contains(requestCode)) {
+                continue;
+            }
+
+            if (decisionCount == 0) {
                 throw new AppException(
                         "Für ein Ersuchen der Nachricht ist keine Entscheidung angegeben. "
                                 + "Geben Sie sie mit --decision an oder lassen Sie das Ersuchen mit --omit ausdrücklich weg.",
                         List.of(new ErrorDetail("Request-Code", requestCode))
+                );
+            }
+
+            if (decisionCount != request.getValue()) {
+                throw new AppException(
+                        "Die Nachricht enthält das Ersuchen mehrfach. Geben Sie je Vorkommen ein --decision an, "
+                                + "in der Reihenfolge der Nachricht.",
+                        List.of(
+                                new ErrorDetail("Request-Code", requestCode),
+                                new ErrorDetail("Vorkommen in der Nachricht", String.valueOf(request.getValue())),
+                                new ErrorDetail("Angegebene Entscheidungen", String.valueOf(decisionCount))
+                        )
                 );
             }
         }

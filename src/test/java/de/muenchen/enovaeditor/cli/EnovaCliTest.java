@@ -195,6 +195,47 @@ class EnovaCliTest {
     }
 
     @Test
+    void answerNeedsADecisionForEveryOccurrenceOfARepeatedRequest() throws Exception {
+        Path input = messageWithRequests("011", "012", "011");
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(), "--no-html",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021"));
+        assertTrue(err.contains("Die Nachricht enthält das Ersuchen mehrfach."), err);
+        assertTrue(err.contains("  Vorkommen in der Nachricht: 2"), err);
+        assertEquals(List.of(input), filesInWork());
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--no-html",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "011=020"));
+        assertEquals(List.of("019", "021", "020"), decisionCodes(work.resolve("ersuchen-Output-" + TestHome.TIMESTAMP + ".xml")));
+    }
+
+    @Test
+    void answerChecksOmittedRequestsAgainstTheMessage() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023", "--omit", "018"));
+
+        assertTrue(err.contains("Das mit --omit angegebene Ersuchen ist in der Nachricht nicht enthalten."), err);
+        assertTrue(err.contains("  Request-Code: 018"), err);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void answerAddsADecisionForARequestTheMessageDoesNotContain() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--no-html",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023", "--decision", "018=001"));
+
+        assertEquals(List.of("019", "021", "023", "001"), decisionCodes(work.resolve(ANSWER_BASE + ".xml")));
+    }
+
+    @Test
     void answerRejectsMalformedAndContradictoryDecisions() throws Exception {
         Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
 
@@ -408,6 +449,16 @@ class EnovaCliTest {
         assertTrue(out.contains("\"answer\":" + json(work.resolve(ANSWER_BASE + ".xml")) + ",\"html\":null"), out);
         assertTrue(out.contains("\"error\":{\"message\":\"Die Datei \\\"Output.htm\\\" wurde nicht gefunden.\""), out);
         assertEquals("", err);
+
+        // Mit --stacktrace stehen die technischen Details auf der Fehlerausgabe, die Standardausgabe bleibt JSON.
+        Path second = TestHome.copyDemoMessage(SEVERAL_REQUESTS, tempDir.resolve("second"));
+
+        assertEquals(ExitCodes.PARTIAL, run("answer", second.toString(), "--json", "--stacktrace",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertSingleJsonObject();
+        assertTrue(err.contains("AppException"), err);
     }
 
     @Test
@@ -452,6 +503,31 @@ class EnovaCliTest {
         assertEquals(ExitCodes.FAILED, run("check", "gibt-es-nicht.xml"));
 
         assertTrue(err.contains("  Datei: " + Path.of("gibt-es-nicht.xml").toAbsolutePath()), err);
+    }
+
+    /** Die Demo-Nachricht als {@code ersuchen.xml} mit den angegebenen Ersuchen. */
+    private Path messageWithRequests(String... codes) throws Exception {
+        Path demo = TestHome.copyDemoMessage(SEVERAL_REQUESTS, tempDir.resolve("demo"));
+        StringBuilder subject = new StringBuilder("<tns:auswahl_GegenstandDerNachricht>");
+
+        for (String code : codes) {
+            subject.append("<tns:ersuchenSachentscheidung><tns:ersuchenSachentscheidung listVersionID=\"1.1\"><code>")
+                    .append(code)
+                    .append("</code></tns:ersuchenSachentscheidung></tns:ersuchenSachentscheidung>");
+        }
+
+        String xml = Files.readString(demo).replaceFirst(
+                "(?s)<tns:auswahl_GegenstandDerNachricht>.*?</tns:auswahl_GegenstandDerNachricht>",
+                subject.append("</tns:auswahl_GegenstandDerNachricht>").toString());
+
+        Files.createDirectories(work);
+        return Files.writeString(work.resolve("ersuchen.xml"), xml);
+    }
+
+    private static List<String> decisionCodes(Path answer) throws Exception {
+        return new XPathReader().findNodes(new XmlLoader().load(answer.toFile()),
+                        "//tns:auswahl_GegenstandDerNachricht/tns:sachentscheidung/tns:sachentscheidung/code")
+                .stream().map(Node::getTextContent).toList();
     }
 
     private int run(String... args) {
