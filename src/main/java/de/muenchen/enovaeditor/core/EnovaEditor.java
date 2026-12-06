@@ -23,8 +23,11 @@ import org.w3c.dom.Node;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -184,14 +187,21 @@ public final class EnovaEditor {
 
     /**
      * Erzeugt die Antwort und speichert sie neben der Eingabedatei.
-     * Die Antwort enthält genau die angegebenen Entscheidungen in der angegebenen Reihenfolge, auch wenn die Nachricht
-     * weitere oder andere Ersuchen enthält. Derselbe Ersuchen-Code darf mehrfach vorkommen.
+     * <p>
+     * Ohne Position ({@link DecisionChoice#requestIndex()}) enthält die Antwort genau die angegebenen
+     * Entscheidungen in der angegebenen Reihenfolge, auch wenn die Nachricht weitere oder andere Ersuchen enthält;
+     * derselbe Ersuchen-Code darf mehrfach vorkommen, wie im Formular der Oberfläche.
+     * Mit Position muss an der Stelle ein Ersuchen mit dem angegebenen Code stehen. Tragen alle Entscheidungen eine
+     * Position, stehen sie in der Reihenfolge der Ersuchen. Entscheidungen ohne Position dürfen dazukommen, etwa für
+     * Fragen, die in der Oberfläche hinzugefügt wurden; dann gilt die angegebene Reihenfolge.
+     *
+     * @throws AnswerRejectedException wenn Positionen und Codes nicht zur Nachricht passen
      */
     public SavedAnswer writeAnswer(OpenedMessage message, AnswerRequest request) throws AppException {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(request, "request");
 
-        List<DecisionAnswer> decisions = checkedDecisions(request);
+        List<DecisionAnswer> decisions = checkedDecisions(message, request);
 
         ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
 
@@ -365,7 +375,7 @@ public final class EnovaEditor {
     }
 
     // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.
-    private List<DecisionAnswer> checkedDecisions(AnswerRequest request) throws AppException {
+    private List<DecisionAnswer> checkedDecisions(OpenedMessage message, AnswerRequest request) throws AppException {
 
         if (request.fileNumber() == null || request.fileNumber().isBlank()) {
             throw new AppException("Für die Antwort fehlt das Aktenzeichen.", List.of());
@@ -381,10 +391,25 @@ public final class EnovaEditor {
             throw new AppException("Für die Antwort ist keine Sachentscheidung angegeben.", List.of());
         }
 
-        // Ein Ersuchen kann mehrfach vorkommen; die Antwort folgt dann der Reihenfolge der Angaben wie im Formular.
+        boolean allIndexed = request.decisions().stream().allMatch(choice -> choice.requestIndex() != null);
+        boolean anyIndexed = request.decisions().stream().anyMatch(choice -> choice.requestIndex() != null);
+
+        checkPositions(message, request.decisions());
+
+        // Ohne Position folgt die Antwort der Reihenfolge der Angaben, wie im Formular.
+        List<DecisionChoice> choices = allIndexed
+                ? request.decisions().stream().sorted(Comparator.comparing(DecisionChoice::requestIndex)).toList()
+                : request.decisions();
+
+        if (request.complete()) {
+            requireEveryRequest(message, choices);
+        }
+
+        List<String> requestNotes = anyIndexed ? requestNotes(message) : List.of();
+
         List<DecisionAnswer> decisions = new ArrayList<>();
 
-        for (DecisionChoice choice : request.decisions()) {
+        for (DecisionChoice choice : choices) {
             String requestCode = choice.requestCode();
 
             if (!configuration.hasDecisionMapping(requestCode)) {
@@ -411,10 +436,132 @@ public final class EnovaEditor {
             decisions.add(new DecisionAnswer(
                     requestCode,
                     configuration.requestLabel(requestCode),
-                    choice.decisionCode()
+                    choice.decisionCode(),
+                    repeated(message, choice) ? choice.requestIndex() : null,
+                    repeated(message, choice) ? requestNotes.get(choice.requestIndex() - 1) : null
             ));
         }
 
         return decisions;
+    }
+
+    // Prüft jede angegebene Position gegen die Nachricht.
+    private static void checkPositions(OpenedMessage message, List<DecisionChoice> choices)
+            throws AnswerRejectedException {
+
+        List<String> codes = message.requestCodes();
+        Set<Integer> seen = new HashSet<>();
+
+        for (DecisionChoice choice : choices) {
+            if (choice.requestIndex() == null) {
+                continue;
+            }
+
+            int index = choice.requestIndex();
+
+            if (index < 1 || index > codes.size()) {
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.REQUEST_INDEX_UNKNOWN,
+                        index,
+                        "Die Nachricht enthält kein Ersuchen an dieser Position.",
+                        List.of(
+                                new ErrorDetail("Position", String.valueOf(index)),
+                                new ErrorDetail("Anzahl Ersuchen", String.valueOf(codes.size()))
+                        )
+                );
+            }
+
+            if (!codes.get(index - 1).equals(choice.requestCode())) {
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.ANSWER_MISMATCH,
+                        index,
+                        "An dieser Position steht ein Ersuchen mit anderem Code.",
+                        List.of(
+                                new ErrorDetail("Position", String.valueOf(index)),
+                                new ErrorDetail("Angegebener Request-Code", String.valueOf(choice.requestCode())),
+                                new ErrorDetail("Request-Code in der Nachricht", codes.get(index - 1))
+                        )
+                );
+            }
+
+            if (!seen.add(index)) {
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.ANSWER_DUPLICATE,
+                        index,
+                        "Das Ersuchen an dieser Position ist mehrfach beantwortet.",
+                        List.of(new ErrorDetail("Position", String.valueOf(index)))
+                );
+            }
+        }
+    }
+
+    // Entscheidungen mit Position belegen ihre Stelle; jede ohne Position gilt dem ersten noch offenen Ersuchen
+    // mit ihrem Code. Für eine vollständige Antwort muss danach jedes Ersuchen belegt sein.
+    private static void requireEveryRequest(OpenedMessage message, List<DecisionChoice> choices)
+            throws AnswerRejectedException {
+
+        List<String> codes = message.requestCodes();
+        List<Integer> open = new ArrayList<>();
+
+        for (int index = 1; index <= codes.size(); index++) {
+            open.add(index);
+        }
+
+        choices.stream().map(DecisionChoice::requestIndex).filter(Objects::nonNull).forEach(open::remove);
+
+        for (DecisionChoice choice : choices) {
+            if (choice.requestIndex() != null) {
+                continue;
+            }
+
+            Integer match = open.stream()
+                    .filter(index -> codes.get(index - 1).equals(choice.requestCode()))
+                    .findFirst()
+                    .orElse(null);
+
+            if (match == null) {
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.ANSWER_MISMATCH,
+                        null,
+                        "Die Nachricht enthält kein offenes Ersuchen mit diesem Code.",
+                        List.of(new ErrorDetail("Request-Code", String.valueOf(choice.requestCode())))
+                );
+            }
+
+            open.remove(match);
+        }
+
+        if (!open.isEmpty()) {
+            throw missingAnswer(open.getFirst(), codes.get(open.getFirst() - 1));
+        }
+    }
+
+    // Nur bei einem wiederholten Ersuchen nennt der Hinweis Position und Hinweis des Ersuchens,
+    // damit sich die Antwort auf eine Nachricht ohne Wiederholung nicht ändert.
+    private static boolean repeated(OpenedMessage message, DecisionChoice choice) {
+        return choice.requestIndex() != null
+                && message.requestCodes().stream().filter(choice.requestCode()::equals).count() > 1;
+    }
+
+    private static AnswerRejectedException missingAnswer(int index, String requestCode) {
+        return new AnswerRejectedException(
+                AnswerRejectedException.Reason.ANSWER_MISSING,
+                index,
+                "Für ein Ersuchen der Nachricht fehlt die Entscheidung.",
+                List.of(
+                        new ErrorDetail("Position", String.valueOf(index)),
+                        new ErrorDetail("Request-Code", requestCode)
+                )
+        );
+    }
+
+    private List<String> requestNotes(OpenedMessage message) throws AppException {
+        List<String> notes = new ArrayList<>();
+
+        for (Node request : requestReader.read(message.document())) {
+            notes.add(requestReader.readRequestNote(request));
+        }
+
+        return notes;
     }
 }
