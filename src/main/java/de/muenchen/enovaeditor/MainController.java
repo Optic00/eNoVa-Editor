@@ -117,6 +117,9 @@ public class MainController {
         configureFileNumberField();
     }
 
+    // Anders als vor der Trennung von Oberfläche und Fachlogik wird die ganze Fachkonfiguration geladen, bevor die
+    // Kontaktdaten gelesen werden. Scheitert der Start an der Konfiguration, bleibt eine unbrauchbare persönliche
+    // caseworkers.xml deshalb liegen und wird erst beim nächsten erfolgreichen Start beiseitegelegt.
     public void loadStartupConfiguration() throws AppException {
         editor = EnovaEditor.load(EditorHome.detect());
         configuration = editor.configuration();
@@ -664,9 +667,10 @@ public class MainController {
     }
 
     private void loadCaseworkers() throws AppException {
-        CaseworkerContacts contacts = editor.caseworkers();
+        CaseworkerContacts.Result result = editor.caseworkers().read();
 
-        boolean installationFileExists = contacts.installationFileExists();
+        // Sichtbarkeit und Herkunft der Kontaktdaten kommen aus demselben Lesevorgang.
+        boolean installationFileExists = result.source() == CaseworkerContacts.Source.INSTALLATION;
 
         kontaktdatenButton.setVisible(!installationFileExists);
         kontaktdatenButton.setManaged(!installationFileExists);
@@ -676,8 +680,6 @@ public class MainController {
         caseworkerComboBox.setManaged(installationFileExists);
         caseworkerNameLabel.setVisible(!installationFileExists);
         caseworkerNameLabel.setManaged(!installationFileExists);
-
-        CaseworkerContacts.Result result = contacts.read();
 
         if (result.rejectedUserFile() != null) {
             if (result.problem() != null) {
