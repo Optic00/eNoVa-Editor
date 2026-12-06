@@ -194,10 +194,14 @@
                                         <copy
                                                 file="${project.basedir}/src/main/dist/${distribution.launcher}"
                                                 todir="${project.build.directory}/distribution/eNoVA-editor"/>
+                                        <copy
+                                                file="${project.basedir}/src/main/dist/${distribution.cliLauncher}"
+                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
                                         <zip
                                                 destfile="${project.build.directory}/${project.artifactId}-${project.version}-${distribution.platform}.zip">
                                             <zipfileset dir="${project.build.directory}/distribution">
                                                 <exclude name="eNoVA-editor/${distribution.launcher}"/>
+                                                <exclude name="eNoVA-editor/${distribution.cliLauncher}"/>
                                                 <exclude name="eNoVA-editor/app/bin/**"/>
                                                 <exclude name="eNoVA-editor/app/lib/jexec*"/>
                                                 <exclude name="eNoVA-editor/app/lib/jspawnhelper*"/>
@@ -206,6 +210,7 @@
                                                     dir="${project.build.directory}/distribution"
                                                     filemode="755">
                                                 <include name="eNoVA-editor/${distribution.launcher}"/>
+                                                <include name="eNoVA-editor/${distribution.cliLauncher}"/>
                                                 <include name="eNoVA-editor/app/bin/**"/>
                                                 <include name="eNoVA-editor/app/lib/jexec*"/>
                                                 <include name="eNoVA-editor/app/lib/jspawnhelper*"/>
@@ -230,6 +235,7 @@
                 <distribution.platform>windows</distribution.platform>
                 <distribution.jlink>${java.home}/bin/jlink.exe</distribution.jlink>
                 <distribution.launcher>eNoVA-editor.cmd</distribution.launcher>
+                <distribution.cliLauncher>eNoVA-editor-cli.cmd</distribution.cliLauncher>
             </properties>
         </profile>
         <profile>
@@ -243,6 +249,7 @@
                 <distribution.platform>linux</distribution.platform>
                 <distribution.jlink>${java.home}/bin/jlink</distribution.jlink>
                 <distribution.launcher>eNoVA-editor.sh</distribution.launcher>
+                <distribution.cliLauncher>eNoVA-editor-cli.sh</distribution.cliLauncher>
             </properties>
         </profile>
     </profiles>
