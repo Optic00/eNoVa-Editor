@@ -280,6 +280,16 @@ final class AnswerCommand implements Callable<Integer> {
             }
         }
 
+        // Eine hinzugefügte Frage steht wie im Formular nur einmal in der Antwort.
+        for (Map.Entry<String, Long> decision : answered.entrySet()) {
+            if (!requested.containsKey(decision.getKey()) && decision.getValue() > 1) {
+                throw new AppException(
+                        "Ein Ersuchen, das die Nachricht nicht enthält, ist mehrfach beantwortet.",
+                        List.of(new ErrorDetail("Request-Code", decision.getKey()))
+                );
+            }
+        }
+
         for (Map.Entry<String, Long> request : requested.entrySet()) {
             String requestCode = request.getKey();
             long decisionCount = answered.getOrDefault(requestCode, 0L);

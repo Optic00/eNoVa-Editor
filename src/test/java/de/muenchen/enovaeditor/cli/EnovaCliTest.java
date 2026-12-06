@@ -343,6 +343,18 @@ class EnovaCliTest {
                 "--decision", "011=019", "--decision", "012=021", "--decision", "013=023", "--decision", "018=001"));
 
         assertEquals(List.of("019", "021", "023", "001"), decisionCodes(work.resolve(ANSWER_BASE + ".xml")));
+
+        Path second = TestHome.copyDemoMessage(SEVERAL_REQUESTS, tempDir.resolve("second"));
+
+        assertEquals(ExitCodes.FAILED, run("answer", second.toString(), "--no-html",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023",
+                "--decision", "018=001", "--decision", "018=003"));
+        assertTrue(err.contains("Ein Ersuchen, das die Nachricht nicht enthält, ist mehrfach beantwortet."), err);
+
+        try (var files = Files.list(second.getParent())) {
+            assertEquals(List.of(second), files.toList());
+        }
     }
 
     @Test
