@@ -340,14 +340,27 @@ public class MainController {
             confirmation.setHeaderText(null);
             confirmation.setGraphic(null);
 
+            int anzahlWeitereRechte = flurstueckSplitter.countWeitereBeschreibungen(inputDocument);
+            int anzahlDateien = anzahlFlurstuecke + (anzahlWeitereRechte > 0 ? 1 : 0);
+
+            String weitereRechteHinweis = anzahlWeitereRechte > 0
+                    ? """
+                    
+                    Die %d weiteren betroffenen Rechte (z. B. Erbbaurecht
+                    oder Wohnungseigentum) werden nicht nach Flurstücken
+                    aufgeteilt, sondern gemeinsam in eine zusätzliche
+                    Einzeldatei übernommen.
+                    """.formatted(anzahlWeitereRechte)
+                    : "";
+
             confirmation.setContentText("""
                     Die XML-Datei enthält %d Flurstücke.
                     Es werden %d Einzeldateien erstellt.
-                    
+                    %s
                     Die Originaldatei bleibt unverändert.
                     
                     Möchten Sie fortfahren?
-                    """.formatted(anzahlFlurstuecke, anzahlFlurstuecke));
+                    """.formatted(anzahlFlurstuecke, anzahlDateien, weitereRechteHinweis));
 
             ButtonType confirmButton = new ButtonType(
                     "Aufteilen", ButtonBar.ButtonData.OK_DONE
@@ -364,11 +377,11 @@ public class MainController {
 
             List<Document> documents = flurstueckSplitter.split(inputDocument);
 
-            if (documents.size() != anzahlFlurstuecke) {
+            if (documents.size() != anzahlDateien) {
                 throw new AppException(
                         "Die Anzahl der erzeugten XML-Dokumente stimmt nicht mit der Anzahl der Flurstücke überein.",
                         List.of(
-                                new ErrorDetail("Erwartet", String.valueOf(anzahlFlurstuecke)),
+                                new ErrorDetail("Erwartet", String.valueOf(anzahlDateien)),
                                 new ErrorDetail("Erzeugt", String.valueOf(documents.size()))
                         )
                 );
@@ -380,13 +393,26 @@ public class MainController {
                 checker.check(document);
 
                 int count = flurstueckSplitter.countFlurstuecke(document);
+                boolean isWeitereRechteDokument = i >= anzahlFlurstuecke;
 
-                if (count != 1) {
+                if (!isWeitereRechteDokument && count != 1) {
                     throw new AppException(
                             "Das erzeugte XML-Dokument enthält nicht genau ein Flurstück.",
                             List.of(
                                     new ErrorDetail("Teildokument", String.valueOf(i + 1)),
                                     new ErrorDetail("Anzahl Flurstücke", String.valueOf(count))
+                            )
+                    );
+                }
+
+                if (isWeitereRechteDokument
+                        && (count != 0
+                        || flurstueckSplitter.countWeitereBeschreibungen(document) != anzahlWeitereRechte)) {
+                    throw new AppException(
+                            "Das erzeugte XML-Dokument enthält nicht alle weiteren betroffenen Rechte.",
+                            List.of(
+                                    new ErrorDetail("Teildokument", String.valueOf(i + 1)),
+                                    new ErrorDetail("Erwartete weitere Rechte", String.valueOf(anzahlWeitereRechte))
                             )
                     );
                 }

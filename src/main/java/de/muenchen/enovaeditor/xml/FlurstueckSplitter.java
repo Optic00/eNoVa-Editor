@@ -32,10 +32,31 @@ public class FlurstueckSplitter {
 
     private static final String BESCHREIBUNGEN_XPATH = "tns:beschreibungDesBetroffenenRechts";
 
+    // Beschreibungen ohne Grundstück mit Flurstücken (z. B. Erbbaurecht, Nutzungsrecht, WEG-Einheit, Miteigentum).
+    // Sie werden nicht nach Flurstücken aufgeteilt, auch wenn sie selbst Flurstücke enthalten (z. B. WEG-Einheit).
+    private static final String WEITERE_BESCHREIBUNGEN_XPATH =
+            "/tns:nachricht.enova.entscheidung.2900003"
+                    + "/tns:fachdaten"
+                    + "/tns:beschreibungDesBetroffenenRechts"
+                    + "[not(" + FLURSTUECKE_IN_BESCHREIBUNG_XPATH + ")]";
+
     public int countFlurstuecke(Document document) throws AppException {
         return findFlurstuecke(document).size();
     }
 
+    /**
+     * Zählt die Beschreibungen des betroffenen Rechts, die nicht nach Flurstücken aufgeteilt werden.
+     * Sie werden beim Aufteilen gemeinsam in eine zusätzliche Teildatei übernommen.
+     */
+    public int countWeitereBeschreibungen(Document document) throws AppException {
+        return findWeitereBeschreibungen(document).size();
+    }
+
+    /**
+     * Teilt die Nachricht auf: je Flurstück ein Dokument. Enthält die Nachricht weitere
+     * Beschreibungen, die nicht nach Flurstücken aufgeteilt werden, folgt als letztes Dokument eines mit genau diesen
+     * Beschreibungen, damit beim Aufteilen keine Angaben verloren gehen.
+     */
     public List<Document> split(Document document) throws AppException {
         List<Node> flurstuecke = findFlurstuecke(document);
         List<Document> documents = new ArrayList<>();
@@ -45,7 +66,24 @@ public class FlurstueckSplitter {
             retainOnlyFlurstueck(copy, i);
             documents.add(copy);
         }
+
+        if (!findWeitereBeschreibungen(document).isEmpty()) {
+            Document copy = (Document) document.cloneNode(true);
+            retainOnlyWeitereBeschreibungen(copy);
+            documents.add(copy);
+        }
         return documents;
+    }
+
+    private void retainOnlyWeitereBeschreibungen(Document copy) throws AppException {
+        List<Node> beschreibungenOhneFlurstueck = findWeitereBeschreibungen(copy);
+        Node fachdaten = beschreibungenOhneFlurstueck.getFirst().getParentNode();
+
+        for (Node beschreibung : findBeschreibungen(fachdaten)) {
+            if (!beschreibungenOhneFlurstueck.contains(beschreibung)) {
+                fachdaten.removeChild(beschreibung);
+            }
+        }
     }
 
     private void retainOnlyFlurstueck(Document copy, int index) throws AppException {
@@ -114,6 +152,18 @@ public class FlurstueckSplitter {
             throw new AppException(
                     "Die Flurstücke konnten nicht aus der Nachricht gelesen werden.",
                     List.of(new ErrorDetail("XPath-Ausdruck", FLURSTUECKE_IM_DOKUMENT_XPATH)),
+                    e
+            );
+        }
+    }
+
+    private List<Node> findWeitereBeschreibungen(Document document) throws AppException {
+        try {
+            return xPathReader.findNodes(document, WEITERE_BESCHREIBUNGEN_XPATH);
+        } catch (XPathExpressionException e) {
+            throw new AppException(
+                    "Die Beschreibungen des betroffenen Rechts konnten nicht gelesen werden.",
+                    List.of(new ErrorDetail("XPath-Ausdruck", WEITERE_BESCHREIBUNGEN_XPATH)),
                     e
             );
         }
