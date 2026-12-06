@@ -2,6 +2,7 @@ package de.muenchen.enovaeditor;
 
 import de.muenchen.enovaeditor.browser.BrowserOpener;
 import de.muenchen.enovaeditor.codelist.CodelistEntry;
+import de.muenchen.enovaeditor.config.SenderConfigLoader;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerDialog;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
 import de.muenchen.enovaeditor.config.state.EditorStateStore;
@@ -62,6 +63,7 @@ public class MainController {
     private Path caseworkersFile;
     private boolean caseworkersFromInstallationDirectory;
     private EnovaEditor editor;
+    private CaseworkerContacts caseworkerContacts;
     private EditorConfiguration configuration;
     @FXML
     private StackPane multipleDecisionBox;
@@ -117,14 +119,17 @@ public class MainController {
         configureFileNumberField();
     }
 
-    // Anders als vor der Trennung von Oberfläche und Fachlogik wird die ganze Fachkonfiguration geladen, bevor die
-    // Kontaktdaten gelesen werden. Scheitert der Start an der Konfiguration, bleibt eine unbrauchbare persönliche
-    // caseworkers.xml deshalb liegen und wird erst beim nächsten erfolgreichen Start beiseitegelegt.
+    // Reihenfolge wie vor der Trennung von Oberfläche und Fachlogik: erst der Absender, dann die Kontaktdaten,
+    // dann die übrige Fachkonfiguration. Eine unbrauchbare persönliche caseworkers.xml wird so auch dann
+    // beiseitegelegt, wenn der Start danach an der Fachkonfiguration scheitert.
     public void loadStartupConfiguration() throws AppException {
-        editor = EnovaEditor.load(EditorHome.detect());
+        EditorHome home = EditorHome.detect();
+        senderNameLabel.setText(new SenderConfigLoader(home.applicationDirectory()).loadSenderName());
+        caseworkerContacts = new CaseworkerContacts(home);
+        loadCaseworkers();
+        editor = EnovaEditor.load(home);
         configuration = editor.configuration();
         senderNameLabel.setText(configuration.senderName());
-        loadCaseworkers();
         updateAddRequestItems();
         HelpLink.configure(helpLink);
         lastXmlDirectory = editorStateStore.loadLastXmlDirectory();
@@ -633,7 +638,7 @@ public class MainController {
         try {
             saved = CaseworkerDialog.show(
                     fileStatusLabel.getScene().getWindow(),
-                    editor.caseworkers().userFile(),
+                    caseworkerContacts.userFile(),
                     configuration.telekommunikationsarten()
             );
         } catch (Exception exception) {
@@ -668,7 +673,7 @@ public class MainController {
     }
 
     private void loadCaseworkers() throws AppException {
-        CaseworkerContacts.Result result = editor.caseworkers().read();
+        CaseworkerContacts.Result result = caseworkerContacts.read();
 
         // Sichtbarkeit und Herkunft der Kontaktdaten kommen aus demselben Lesevorgang.
         boolean installationFileExists = result.source() == CaseworkerContacts.Source.INSTALLATION;
@@ -698,7 +703,7 @@ public class MainController {
 
     private void backUpInvalidUserFile(Path userFile, AppException problem) {
         List<ErrorDetail> details = new ArrayList<>();
-        Path backupFile = editor.caseworkers().quarantine(userFile);
+        Path backupFile = caseworkerContacts.quarantine(userFile);
 
         if (backupFile != null) {
             details.add(new ErrorDetail("Gesicherte Datei", backupFile.toString()));
@@ -719,7 +724,7 @@ public class MainController {
     }
 
     private void backUpUserFileWithSeveralEntries(Path userFile) {
-        Path backupFile = editor.caseworkers().quarantine(userFile);
+        Path backupFile = caseworkerContacts.quarantine(userFile);
 
         Alert warning = new Alert(Alert.AlertType.WARNING);
         warning.setTitle("Persönliche Kontaktdaten ungültig");

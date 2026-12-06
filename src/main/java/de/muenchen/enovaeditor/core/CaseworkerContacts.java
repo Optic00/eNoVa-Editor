@@ -59,7 +59,8 @@ public final class CaseworkerContacts {
     private final EditorHome home;
     private final CaseworkerConfigLoader loader = new CaseworkerConfigLoader();
 
-    CaseworkerContacts(EditorHome home) {
+    /** Kontaktdaten zu einem Programm- und Benutzerverzeichnis, auch ohne geladene Fachkonfiguration. */
+    public CaseworkerContacts(EditorHome home) {
         this.home = home;
     }
 
