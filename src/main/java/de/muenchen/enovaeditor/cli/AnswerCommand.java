@@ -174,7 +174,7 @@ final class AnswerCommand implements Callable<Integer> {
             choices.add(new DecisionChoice(
                     matcher.group(2).trim(),
                     matcher.group(3).trim(),
-                    matcher.group(1) == null ? null : Integer.valueOf(matcher.group(1))
+                    matcher.group(1) == null ? null : parsePosition(matcher.group(1), decision)
             ));
         }
 
@@ -186,7 +186,9 @@ final class AnswerCommand implements Callable<Integer> {
     private void requireDecisionForEveryRequest(OpenedMessage message, List<DecisionChoice> choices)
             throws AppException {
 
-        if (choices.stream().anyMatch(choice -> choice.requestIndex() != null)) {
+        // Eine Position bei --decision oder --omit schaltet auf die Zuordnung über Positionen um.
+        if (choices.stream().anyMatch(choice -> choice.requestIndex() != null)
+                || omitted.stream().anyMatch(omission -> OMISSION.matcher(omission).matches())) {
             requireDecisionForEveryPosition(message, choices);
             return;
         }
@@ -257,13 +259,30 @@ final class AnswerCommand implements Callable<Integer> {
 
         List<String> codes = message.requestCodes();
         Set<Integer> answered = new HashSet<>();
+        Set<String> added = new HashSet<>();
 
+        // Erst jede angegebene Position prüfen, damit ein Fehler dort nicht als fehlende Antwort erscheint.
         for (DecisionChoice choice : choices) {
             if (choice.requestIndex() != null) {
-                answered.add(choice.requestIndex());
+                String angabe = choice.requestIndex() + ":" + choice.requestCode() + "=" + choice.decisionCode();
+                checkPosition(codes, choice.requestIndex(), choice.requestCode(), "--decision", angabe);
+
+                if (!answered.add(choice.requestIndex())) {
+                    throw new AnswerRejectedException(
+                            AnswerRejectedException.Reason.ANSWER_DUPLICATE,
+                            choice.requestIndex(),
+                            "Das Ersuchen an dieser Position ist mehrfach beantwortet.",
+                            List.of(new ErrorDetail("Position", String.valueOf(choice.requestIndex())))
+                    );
+                }
             } else if (codes.contains(choice.requestCode())) {
                 throw new AppException(
                         "Bei Entscheidungen mit Position braucht jedes Ersuchen der Nachricht eine Position.",
+                        List.of(new ErrorDetail("Request-Code", choice.requestCode()))
+                );
+            } else if (!added.add(choice.requestCode())) {
+                throw new AppException(
+                        "Ein Ersuchen, das die Nachricht nicht enthält, ist mehrfach beantwortet.",
                         List.of(new ErrorDetail("Request-Code", choice.requestCode()))
                 );
             }
@@ -281,18 +300,8 @@ final class AnswerCommand implements Callable<Integer> {
                 );
             }
 
-            int position = Integer.parseInt(matcher.group(1));
-            boolean known = position >= 1 && position <= codes.size();
-
-            if (!known || !codes.get(position - 1).equals(matcher.group(2).trim())) {
-                throw new AnswerRejectedException(
-                        known ? AnswerRejectedException.Reason.ANSWER_MISMATCH
-                                : AnswerRejectedException.Reason.REQUEST_INDEX_UNKNOWN,
-                        position,
-                        "Die Angabe zu --omit passt nicht zu den Ersuchen der Nachricht.",
-                        List.of(new ErrorDetail("Angabe", omission))
-                );
-            }
+            int position = parsePosition(matcher.group(1), omission);
+            checkPosition(codes, position, matcher.group(2).trim(), "--omit", omission);
 
             if (answered.contains(position)) {
                 throw new AppException(
@@ -317,6 +326,48 @@ final class AnswerCommand implements Callable<Integer> {
                         )
                 );
             }
+        }
+    }
+
+    private static void checkPosition(List<String> codes, int position, String code, String option, String angabe)
+            throws AnswerRejectedException {
+
+        if (position < 1 || position > codes.size()) {
+            throw new AnswerRejectedException(
+                    AnswerRejectedException.Reason.REQUEST_INDEX_UNKNOWN,
+                    position,
+                    "Die Nachricht enthält kein Ersuchen an der bei " + option + " angegebenen Position.",
+                    List.of(
+                            new ErrorDetail("Angabe", angabe),
+                            new ErrorDetail("Anzahl Ersuchen", String.valueOf(codes.size()))
+                    )
+            );
+        }
+
+        if (!codes.get(position - 1).equals(code)) {
+            throw new AnswerRejectedException(
+                    AnswerRejectedException.Reason.ANSWER_MISMATCH,
+                    position,
+                    "An der bei " + option + " angegebenen Position steht ein Ersuchen mit anderem Code.",
+                    List.of(
+                            new ErrorDetail("Angabe", angabe),
+                            new ErrorDetail("Request-Code in der Nachricht", codes.get(position - 1))
+                    )
+            );
+        }
+    }
+
+    // Eine Position, die nicht in eine Zahl passt, liegt sicher außerhalb der Nachricht.
+    private static int parsePosition(String digits, String angabe) throws AnswerRejectedException {
+        try {
+            return Integer.parseInt(digits);
+        } catch (NumberFormatException exception) {
+            throw new AnswerRejectedException(
+                    AnswerRejectedException.Reason.REQUEST_INDEX_UNKNOWN,
+                    null,
+                    "Die Nachricht enthält kein Ersuchen an dieser Position.",
+                    List.of(new ErrorDetail("Angabe", angabe))
+            );
         }
     }
 
