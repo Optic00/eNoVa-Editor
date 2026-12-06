@@ -203,6 +203,113 @@ public final class EnovaEditor {
         return htmlWriter.write(renderedOutputHtml, answer.htmlPath());
     }
 
+    /**
+     * Ermittelt, in wie viele Einzeldateien sich die Nachricht aufteilen lässt.
+     * Scheitert, wenn die Nachricht nicht mehrere Flurstücke enthält.
+     */
+    public SplitPlan planSplit(OpenedMessage message) throws AppException {
+
+        if (message == null) {
+            throw new AppException(
+                    "Es ist keine XML-Datei zum Aufteilen geöffnet.",
+                    List.of()
+            );
+        }
+
+        int anzahlFlurstuecke = flurstueckSplitter.countFlurstuecke(message.document());
+
+        if (anzahlFlurstuecke < 2) {
+            throw new AppException(
+                    "Die XML-Datei enthält nicht mehrere Flurstücke.",
+                    List.of()
+            );
+        }
+
+        return new SplitPlan(
+                anzahlFlurstuecke,
+                flurstueckSplitter.countWeitereBeschreibungen(message.document())
+        );
+    }
+
+    /**
+     * Teilt die Nachricht auf und speichert die Einzeldateien neben der Eingabedatei.
+     * Die Originaldatei bleibt unverändert. Vor dem Speichern wird jedes Teildokument geprüft.
+     *
+     * @return die gespeicherten Dateien {@code <Name>-Split-<Zeitstempel>-NN.xml}
+     * @throws SplitWriteException wenn das Speichern scheitert, nachdem schon Dateien gespeichert wurden
+     */
+    public List<Path> split(OpenedMessage message, SplitPlan plan) throws AppException {
+        Objects.requireNonNull(message, "message");
+        Objects.requireNonNull(plan, "plan");
+
+        List<Document> documents = flurstueckSplitter.split(message.document());
+
+        if (documents.size() != plan.fileCount()) {
+            throw new AppException(
+                    "Die Anzahl der erzeugten XML-Dokumente stimmt nicht mit der Anzahl der Flurstücke überein.",
+                    List.of(
+                            new ErrorDetail("Erwartet", String.valueOf(plan.fileCount())),
+                            new ErrorDetail("Erzeugt", String.valueOf(documents.size()))
+                    )
+            );
+        }
+
+        for (int i = 0; i < documents.size(); i++) {
+            Document document = documents.get(i);
+
+            checker.check(document);
+
+            int count = flurstueckSplitter.countFlurstuecke(document);
+            boolean isWeitereRechteDokument = i >= plan.flurstueckCount();
+
+            if (!isWeitereRechteDokument && count != 1) {
+                throw new AppException(
+                        "Das erzeugte XML-Dokument enthält nicht genau ein Flurstück.",
+                        List.of(
+                                new ErrorDetail("Teildokument", String.valueOf(i + 1)),
+                                new ErrorDetail("Anzahl Flurstücke", String.valueOf(count))
+                        )
+                );
+            }
+
+            if (isWeitereRechteDokument
+                    && (count != 0
+                    || flurstueckSplitter.countWeitereBeschreibungen(document) != plan.weitereRechteCount())) {
+                throw new AppException(
+                        "Das erzeugte XML-Dokument enthält nicht alle weiteren betroffenen Rechte.",
+                        List.of(
+                                new ErrorDetail("Teildokument", String.valueOf(i + 1)),
+                                new ErrorDetail("Erwartete weitere Rechte", String.valueOf(plan.weitereRechteCount()))
+                        )
+                );
+            }
+        }
+
+        Path outputBase = OutputPathUtil.createOutputPath(message.path(), "Split", "", clock);
+
+        List<Path> savedFiles = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < documents.size(); i++) {
+                Path outputPath = outputBase.resolveSibling(
+                        outputBase.getFileName() + "-%02d.xml".formatted(i + 1)
+                );
+
+                xmlWriter.write(documents.get(i), outputPath.toFile());
+
+                savedFiles.add(outputPath);
+            }
+        } catch (AppException | RuntimeException exception) {
+            if (savedFiles.isEmpty()) {
+                throw exception;
+            }
+
+            throw new SplitWriteException(savedFiles, exception);
+        }
+
+        return List.copyOf(savedFiles);
+    }
+
     // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.
     private List<DecisionAnswer> checkedDecisions(AnswerRequest request) throws AppException {
 

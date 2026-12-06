@@ -15,12 +15,12 @@ import de.muenchen.enovaeditor.core.EnovaEditor;
 import de.muenchen.enovaeditor.core.OpenedMessage;
 import de.muenchen.enovaeditor.core.Request;
 import de.muenchen.enovaeditor.core.SavedAnswer;
+import de.muenchen.enovaeditor.core.SplitPlan;
+import de.muenchen.enovaeditor.core.SplitWriteException;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.error.ProblemDialog;
 import de.muenchen.enovaeditor.help.HelpLink;
-import de.muenchen.enovaeditor.util.OutputPathUtil;
-import de.muenchen.enovaeditor.xml.*;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.BooleanProperty;
@@ -36,7 +36,6 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
-import org.w3c.dom.Document;
 
 import java.io.File;
 import java.io.IOException;
@@ -56,10 +55,7 @@ public class MainController {
     private static final double CASEWORKER_WIDTH_PADDING = 50;
 
     private final BrowserOpener browserOpener = new BrowserOpener();
-    private final ErsuchenSachentscheidungChecker checker = new ErsuchenSachentscheidungChecker();
-    private final XmlWriter xmlWriter = new XmlWriter();
     private final CaseworkerConfigLoader caseworkerConfigLoader = new CaseworkerConfigLoader();
-    private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
     private final EditorStateStore editorStateStore = new EditorStateStore();
 
     private final ObjectProperty<OpenedMessage> openedMessage = new SimpleObjectProperty<>(null);
@@ -274,23 +270,9 @@ public class MainController {
         try {
             OpenedMessage message = openedMessage.get();
 
-            if (message == null) {
-                throw new AppException(
-                        "Es ist keine XML-Datei zum Aufteilen geöffnet.",
-                        List.of()
-                );
-            }
+            SplitPlan plan = editor.planSplit(message);
 
-            Document inputDocument = message.document();
-
-            int anzahlFlurstuecke = flurstueckSplitter.countFlurstuecke(inputDocument);
-
-            if (anzahlFlurstuecke < 2) {
-                throw new AppException(
-                        "Die XML-Datei enthält nicht mehrere Flurstücke.",
-                        List.of()
-                );
-            }
+            int anzahlFlurstuecke = plan.flurstueckCount();
 
             Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
             confirmation.initOwner(fileStatusLabel.getScene().getWindow());
@@ -298,8 +280,8 @@ public class MainController {
             confirmation.setHeaderText(null);
             confirmation.setGraphic(null);
 
-            int anzahlWeitereRechte = flurstueckSplitter.countWeitereBeschreibungen(inputDocument);
-            int anzahlDateien = anzahlFlurstuecke + (anzahlWeitereRechte > 0 ? 1 : 0);
+            int anzahlWeitereRechte = plan.weitereRechteCount();
+            int anzahlDateien = plan.fileCount();
 
             String weitereRechteHinweis = anzahlWeitereRechte > 0
                     ? """
@@ -333,66 +315,17 @@ public class MainController {
                 return;
             }
 
-            List<Document> documents = flurstueckSplitter.split(inputDocument);
-
-            if (documents.size() != anzahlDateien) {
-                throw new AppException(
-                        "Die Anzahl der erzeugten XML-Dokumente stimmt nicht mit der Anzahl der Flurstücke überein.",
-                        List.of(
-                                new ErrorDetail("Erwartet", String.valueOf(anzahlDateien)),
-                                new ErrorDetail("Erzeugt", String.valueOf(documents.size()))
-                        )
-                );
-            }
-
-            for (int i = 0; i < documents.size(); i++) {
-                Document document = documents.get(i);
-
-                checker.check(document);
-
-                int count = flurstueckSplitter.countFlurstuecke(document);
-                boolean isWeitereRechteDokument = i >= anzahlFlurstuecke;
-
-                if (!isWeitereRechteDokument && count != 1) {
-                    throw new AppException(
-                            "Das erzeugte XML-Dokument enthält nicht genau ein Flurstück.",
-                            List.of(
-                                    new ErrorDetail("Teildokument", String.valueOf(i + 1)),
-                                    new ErrorDetail("Anzahl Flurstücke", String.valueOf(count))
-                            )
-                    );
-                }
-
-                if (isWeitereRechteDokument
-                        && (count != 0
-                        || flurstueckSplitter.countWeitereBeschreibungen(document) != anzahlWeitereRechte)) {
-                    throw new AppException(
-                            "Das erzeugte XML-Dokument enthält nicht alle weiteren betroffenen Rechte.",
-                            List.of(
-                                    new ErrorDetail("Teildokument", String.valueOf(i + 1)),
-                                    new ErrorDetail("Erwartete weitere Rechte", String.valueOf(anzahlWeitereRechte))
-                            )
-                    );
-                }
-            }
-
-            Path outputBase = OutputPathUtil.createOutputPath(
-                    message.path(),
-                    "Split",
-                    ""
-            );
-
-            for (int i = 0; i < documents.size(); i++) {
-                Path outputPath = outputBase.resolveSibling(
-                        outputBase.getFileName() + "-%02d.xml".formatted(i + 1)
-                );
-
-                xmlWriter.write(documents.get(i), outputPath.toFile());
-
-                savedFiles.add(outputPath);
-            }
+            savedFiles.addAll(editor.split(message, plan));
 
         } catch (Exception exception) {
+            Throwable problem = exception;
+
+            // Der Dialog zeigt den ursprünglichen Fehler und nennt die schon gespeicherten Dateien.
+            if (exception instanceof SplitWriteException partiallySaved) {
+                savedFiles.addAll(partiallySaved.savedFiles());
+                problem = partiallySaved.getCause();
+            }
+
             List<ErrorDetail> details = new ArrayList<>();
 
             if (openedMessage.get() != null) {
@@ -416,7 +349,7 @@ public class MainController {
                             ? "Es wurden keine neuen XML-Dateien gespeichert."
                             : "Die Aufteilung wurde nur teilweise gespeichert. "
                             + "Bereits erzeugte Dateien bleiben erhalten.",
-                    exception,
+                    problem,
                     details
             );
 
