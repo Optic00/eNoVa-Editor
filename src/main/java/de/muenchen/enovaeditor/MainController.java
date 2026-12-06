@@ -41,7 +41,9 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
@@ -59,6 +61,8 @@ public class MainController {
 
     private final BooleanProperty decisionMissing = new SimpleBooleanProperty(true);
     private final List<DecisionRow> decisionRows = new ArrayList<>();
+    // Ersuchen der geöffneten Nachricht in ihrer Reihenfolge; Grundlage für die Positionen der Zeilen.
+    private final List<Request> messageRequests = new ArrayList<>();
     private Path lastXmlDirectory;
     private Path caseworkersFile;
     private boolean caseworkersFromInstallationDirectory;
@@ -397,7 +401,7 @@ public class MainController {
         }
 
         try {
-            addDecisionRow(editor.request(request.code()), null);
+            addDecisionRow(editor.request(request.code()), freeMessagePosition(request.code()));
             addRequestComboBox.setValue(null);
         } catch (AppException exception) {
             ProblemDialog.show(
@@ -473,6 +477,8 @@ public class MainController {
 
         clearDecisionUi();
 
+        messageRequests.addAll(requests);
+
         for (int index = 0; index < requests.size(); index++) {
             addDecisionRow(requests.get(index), index + 1);
         }
@@ -484,7 +490,28 @@ public class MainController {
     private void addDecisionRow(Request request, Integer requestIndex) {
         ComboBox<CodelistEntry> comboBox = createDecisionComboBox(request.allowedDecisions());
         decisionRows.add(new DecisionRow(request.code(), requestIndex, comboBox));
+        // Wie in der Antwort: Ersuchen der Nachricht nach Position, im Formular hinzugefügte Fragen danach.
+        decisionRows.sort(Comparator.comparing(
+                DecisionRow::requestIndex,
+                Comparator.nullsLast(Comparator.naturalOrder())
+        ));
         refreshDecisionRows();
+    }
+
+    // Erste Position der Nachricht mit diesem Code, die keine Zeile mehr hat; null, wenn die Frage neu ist.
+    private Integer freeMessagePosition(String requestCode) {
+        Set<Integer> used = decisionRows.stream()
+                .map(DecisionRow::requestIndex)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        for (int index = 0; index < messageRequests.size(); index++) {
+            if (messageRequests.get(index).code().equals(requestCode) && !used.contains(index + 1)) {
+                return index + 1;
+            }
+        }
+
+        return null;
     }
 
     private void refreshDecisionRows() {
@@ -492,8 +519,12 @@ public class MainController {
 
         for (int row = 0; row < decisionRows.size(); row++) {
             DecisionRow decisionRow = decisionRows.get(row);
+            // Position wie in der Nachricht, damit die Nummer nach dem Entfernen einer Zeile zur Antwort passt.
+            String position = decisionRow.requestIndex() == null
+                    ? "neu: "
+                    : decisionRow.requestIndex() + ". ";
             Label label = new Label(
-                    (row + 1) + ". " + formatCodelistEntry(
+                    position + formatCodelistEntry(
                             new CodelistEntry(
                                     decisionRow.requestCode(),
                                     configuration.requestLabel(decisionRow.requestCode())
@@ -786,7 +817,8 @@ public class MainController {
         }
     }
 
-    // Fragen, die schon im Formular stehen, werden nicht noch einmal angeboten.
+    // Fragen, die schon im Formular stehen, werden nicht noch einmal angeboten,
+    // außer die Nachricht enthält sie an einer Position, die keine Zeile mehr hat.
     private void updateAddRequestItems() {
         Set<String> codesInForm = decisionRows.stream()
                 .map(DecisionRow::requestCode)
@@ -797,7 +829,8 @@ public class MainController {
                 : configuration.requestTypes();
 
         addRequestComboBox.getItems().setAll(requestTypes.stream()
-                .filter(entry -> !codesInForm.contains(entry.code()))
+                .filter(entry -> !codesInForm.contains(entry.code())
+                        || freeMessagePosition(entry.code()) != null)
                 .toList());
     }
 
@@ -818,6 +851,7 @@ public class MainController {
         multipleDecisionBox.setManaged(false);
 
         decisionRows.clear();
+        messageRequests.clear();
         decisionMissing.set(true);
         updateAddRequestItems();
     }
