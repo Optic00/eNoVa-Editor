@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F3_teilantwort_falsch_zugeordnet",
+  "title": "Mischersuchen, Antwort an Position 3 nennt Fragecode 004 statt 018",
+  "status": "REJECTED",
+  "findings": [
+    "ANSWER_MISMATCH"
+  ],
+  "note": null
+}

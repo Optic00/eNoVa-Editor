@@ -1,0 +1,8 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "T3_mehrfrage",
+  "title": "Mischersuchen 001, 004, 018 in Ersuchen-Reihenfolge",
+  "status": "ACCEPTED",
+  "findings": [],
+  "note": null
+}

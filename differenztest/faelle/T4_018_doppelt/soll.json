@@ -1,0 +1,8 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "T4_018_doppelt",
+  "title": "zweimal 018 für verschiedene Flurstücke, Antworten 001 und 003",
+  "status": "ACCEPTED",
+  "findings": [],
+  "note": "Zuordnung je Frage statt je Fragecode."
+}

@@ -1,0 +1,25 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "T3_mehrfrage",
+  "fileNumber": "AZ-SYN-T3",
+  "caseworker": "Bürgermeister",
+  "messageId": "d8a2a29f-f766-5737-8959-2c8985485619",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "001",
+      "decisionCode": "003"
+    },
+    {
+      "requestIndex": 2,
+      "requestCode": "004",
+      "decisionCode": "005"
+    },
+    {
+      "requestIndex": 3,
+      "requestCode": "018",
+      "decisionCode": "001"
+    }
+  ]
+}

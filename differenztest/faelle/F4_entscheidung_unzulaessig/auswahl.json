@@ -1,0 +1,15 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F4_entscheidung_unzulaessig",
+  "fileNumber": "AZ-SYN-F4",
+  "caseworker": "Bürgermeister",
+  "messageId": "1c1456c9-1fef-56b7-914e-0ad196236500",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "018",
+      "decisionCode": "005"
+    }
+  ]
+}

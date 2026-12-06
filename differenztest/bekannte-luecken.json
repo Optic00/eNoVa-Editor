@@ -1,0 +1,11 @@
+{
+  "contract": "enova-difftest/1",
+  "description": "Bekannte Abweichungen einer Seite vom Soll. Sie machen den Lauf nicht rot, stehen aber im Bericht. Stand: Fork Optic00/eNoVa-Editor, refactor/javafx-free-core f91c165.",
+  "knownGaps": [
+    {"case": "T4_018_doppelt", "side": "muenchen", "reason": "Zuordnung je Fragecode statt je Frage; ein wiederholter Fragecode wird abgelehnt."},
+    {"case": "F1_ohne_urkunde", "side": "muenchen", "reason": "Keine blockierende Schema- oder Profilprüfung; die Antwort ohne datenDerUrkunde ist schemawidrig."},
+    {"case": "F3_teilantwort_falsch_zugeordnet", "side": "muenchen", "reason": "Abgelehnt, aber nur als fehlende Antwort zu 018; eine Prüfung Position gegen Fragecode gibt es nicht."},
+    {"case": "F6_rollennummer_doppelt", "side": "muenchen", "reason": "Rollennummern werden nicht auf Eindeutigkeit geprüft; Adressatenregel ist fest."},
+    {"case": "F7_adressat_unbekannt", "side": "muenchen", "reason": "Keine Adressatenauswahl; die Münchner CLI adressiert immer alle Rollen 057, 072, 088, 168."}
+  ]
+}

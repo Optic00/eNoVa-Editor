@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F4_entscheidung_unzulaessig",
+  "title": "018 mit Entscheidung 005 (für 018 nicht zulässig)",
+  "status": "REJECTED",
+  "findings": [
+    "DECISION_NOT_ALLOWED"
+  ],
+  "note": null
+}

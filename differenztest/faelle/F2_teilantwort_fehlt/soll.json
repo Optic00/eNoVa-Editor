@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F2_teilantwort_fehlt",
+  "title": "Mischersuchen, Antwort auf Frage 2 (004) fehlt",
+  "status": "REJECTED",
+  "findings": [
+    "ANSWER_MISSING"
+  ],
+  "note": null
+}

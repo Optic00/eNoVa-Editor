@@ -1,0 +1,20 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "T4_018_doppelt",
+  "fileNumber": "AZ-SYN-T4",
+  "caseworker": "Bürgermeister",
+  "messageId": "91529380-97f4-5fda-9416-6f9fbcc996d8",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "018",
+      "decisionCode": "001"
+    },
+    {
+      "requestIndex": 2,
+      "requestCode": "018",
+      "decisionCode": "003"
+    }
+  ]
+}

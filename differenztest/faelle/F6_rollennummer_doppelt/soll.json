@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F6_rollennummer_doppelt",
+  "title": "Erwerber und Veräußerer tragen dieselbe Rollennummer",
+  "status": "REJECTED",
+  "findings": [
+    "ADDRESSEE_AMBIGUOUS"
+  ],
+  "note": null
+}

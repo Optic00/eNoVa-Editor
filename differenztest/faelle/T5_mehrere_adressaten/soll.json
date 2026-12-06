@@ -1,0 +1,8 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "T5_mehrere_adressaten",
+  "title": "018 mit zwei Erwerbern, Veräußerer und sonstigem Vertreter",
+  "status": "ACCEPTED",
+  "findings": [],
+  "note": null
+}

@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F7_adressat_unbekannt",
+  "title": "Adressatenreferenz auf nicht vorhandene Rollennummer 9",
+  "status": "REJECTED",
+  "findings": [
+    "ADDRESSEE_UNKNOWN"
+  ],
+  "note": null
+}

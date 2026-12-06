@@ -1,0 +1,15 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F6_rollennummer_doppelt",
+  "fileNumber": "AZ-SYN-F6",
+  "caseworker": "Bürgermeister",
+  "messageId": "793f3617-b478-5fe0-9967-146f82d65b5c",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "018",
+      "decisionCode": "001"
+    }
+  ]
+}

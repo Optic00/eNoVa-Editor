@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F5_keine_antwort",
+  "title": "Ersuchen ohne jede Entscheidung",
+  "status": "REJECTED",
+  "findings": [
+    "ANSWER_MISSING"
+  ],
+  "note": null
+}

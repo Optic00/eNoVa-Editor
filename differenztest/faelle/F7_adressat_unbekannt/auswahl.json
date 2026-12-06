@@ -1,0 +1,19 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F7_adressat_unbekannt",
+  "fileNumber": "AZ-SYN-F7",
+  "caseworker": "Bürgermeister",
+  "messageId": "2933e229-d71a-56f5-bf26-62bf6f4ca7f3",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "018",
+      "decisionCode": "001",
+      "addressees": [
+        3,
+        9
+      ]
+    }
+  ]
+}

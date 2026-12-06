@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enova-difftest/1/ergebnis",
+  "title": "Ergebnis eines Systems für einen Fall des Differenztests",
+  "type": "object",
+  "required": ["contract", "case", "status", "answerFile", "findings"],
+  "properties": {
+    "contract": { "const": "enova-difftest/1" },
+    "case": { "type": "string", "pattern": "^[TF][0-9]+_[a-z0-9_]+$" },
+    "producer": {
+      "type": "object",
+      "properties": { "name": { "type": "string" }, "version": { "type": ["string", "null"] } }
+    },
+    "status": { "enum": ["ACCEPTED", "REJECTED", "ERROR"] },
+    "answerFile": { "type": ["string", "null"] },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["code"],
+        "properties": {
+          "code": {
+            "enum": ["DOCUMENT_MISSING", "ANSWER_MISSING", "ANSWER_MISMATCH", "DECISION_NOT_ALLOWED",
+                     "ADDRESSEE_AMBIGUOUS", "ADDRESSEE_UNKNOWN", "REQUEST_REPEATED", "VERSION_UNSUPPORTED",
+                     "OTHER"]
+          },
+          "requestIndex": { "type": "integer", "minimum": 1 },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "ACCEPTED" } } },
+      "then": { "properties": { "answerFile": { "type": "string", "minLength": 1 } } }
+    },
+    {
+      "if": { "properties": { "status": { "const": "REJECTED" } } },
+      "then": { "properties": { "findings": { "minItems": 1 } } }
+    }
+  ]
+}

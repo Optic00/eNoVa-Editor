@@ -1,0 +1,15 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F1_ohne_urkunde",
+  "fileNumber": "AZ-SYN-F1",
+  "caseworker": "Bürgermeister",
+  "messageId": "a56c1e0b-2f60-5e99-b3f6-29f7fb27e074",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "018",
+      "decisionCode": "001"
+    }
+  ]
+}

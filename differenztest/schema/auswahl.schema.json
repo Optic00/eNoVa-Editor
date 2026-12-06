@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "enova-difftest/1/auswahl",
+  "title": "Auswahl je Fall: welche Frage wie beantwortet wird",
+  "type": "object",
+  "required": ["contract", "case", "fileNumber", "caseworker", "messageId", "createdAt", "decisions"],
+  "properties": {
+    "contract": { "const": "enova-difftest/1" },
+    "case": { "type": "string" },
+    "fileNumber": { "type": "string" },
+    "caseworker": { "type": "string" },
+    "messageId": { "type": "string", "format": "uuid" },
+    "createdAt": { "type": "string", "format": "date-time" },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["requestIndex", "requestCode", "decisionCode"],
+        "properties": {
+          "requestIndex": { "type": "integer", "minimum": 1 },
+          "requestCode": { "type": "string", "pattern": "^[0-9]{3}$" },
+          "decisionCode": { "type": "string", "pattern": "^[0-9]{3}$" },
+          "addressees": { "type": "array", "items": { "type": "integer", "minimum": 1 } }
+        }
+      }
+    }
+  }
+}

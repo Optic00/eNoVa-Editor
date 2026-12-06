@@ -1,0 +1,3 @@
+# Fälle und Testdaten bytegenau halten (Generator-Test vergleicht Bytes)
+faelle/** -text
+tests/daten/** -text

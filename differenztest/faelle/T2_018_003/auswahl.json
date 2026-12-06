@@ -1,0 +1,15 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "T2_018_003",
+  "fileNumber": "AZ-SYN-T2",
+  "caseworker": "Bürgermeister",
+  "messageId": "f836f11f-5bcc-5e81-bd91-8e2eca2ddaed",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "018",
+      "decisionCode": "003"
+    }
+  ]
+}

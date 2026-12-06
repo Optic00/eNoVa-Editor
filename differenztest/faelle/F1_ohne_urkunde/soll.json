@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F1_ohne_urkunde",
+  "title": "Ersuchen ohne datenDerUrkunde",
+  "status": "REJECTED",
+  "findings": [
+    "DOCUMENT_MISSING"
+  ],
+  "note": null
+}

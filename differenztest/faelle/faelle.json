@@ -1,0 +1,102 @@
+{
+  "contract": "enova-difftest/1",
+  "cases": [
+    {
+      "case": "T1_018_001",
+      "title": "018 mit Entscheidung 001",
+      "status": "ACCEPTED",
+      "findings": []
+    },
+    {
+      "case": "T2_018_003",
+      "title": "018 mit Entscheidung 003",
+      "status": "ACCEPTED",
+      "findings": []
+    },
+    {
+      "case": "T3_mehrfrage",
+      "title": "Mischersuchen 001, 004, 018 in Ersuchen-Reihenfolge",
+      "status": "ACCEPTED",
+      "findings": []
+    },
+    {
+      "case": "T4_018_doppelt",
+      "title": "zweimal 018 für verschiedene Flurstücke, Antworten 001 und 003",
+      "status": "ACCEPTED",
+      "findings": []
+    },
+    {
+      "case": "T5_mehrere_adressaten",
+      "title": "018 mit zwei Erwerbern, Veräußerer und sonstigem Vertreter",
+      "status": "ACCEPTED",
+      "findings": []
+    },
+    {
+      "case": "F1_ohne_urkunde",
+      "title": "Ersuchen ohne datenDerUrkunde",
+      "status": "REJECTED",
+      "findings": [
+        "DOCUMENT_MISSING"
+      ]
+    },
+    {
+      "case": "F2_teilantwort_fehlt",
+      "title": "Mischersuchen, Antwort auf Frage 2 (004) fehlt",
+      "status": "REJECTED",
+      "findings": [
+        "ANSWER_MISSING"
+      ]
+    },
+    {
+      "case": "F3_teilantwort_falsch_zugeordnet",
+      "title": "Mischersuchen, Antwort an Position 3 nennt Fragecode 004 statt 018",
+      "status": "REJECTED",
+      "findings": [
+        "ANSWER_MISMATCH"
+      ]
+    },
+    {
+      "case": "F4_entscheidung_unzulaessig",
+      "title": "018 mit Entscheidung 005 (für 018 nicht zulässig)",
+      "status": "REJECTED",
+      "findings": [
+        "DECISION_NOT_ALLOWED"
+      ]
+    },
+    {
+      "case": "F5_keine_antwort",
+      "title": "Ersuchen ohne jede Entscheidung",
+      "status": "REJECTED",
+      "findings": [
+        "ANSWER_MISSING"
+      ]
+    },
+    {
+      "case": "F6_rollennummer_doppelt",
+      "title": "Erwerber und Veräußerer tragen dieselbe Rollennummer",
+      "status": "REJECTED",
+      "findings": [
+        "ADDRESSEE_AMBIGUOUS"
+      ]
+    },
+    {
+      "case": "F7_adressat_unbekannt",
+      "title": "Adressatenreferenz auf nicht vorhandene Rollennummer 9",
+      "status": "REJECTED",
+      "findings": [
+        "ADDRESSEE_UNKNOWN"
+      ]
+    }
+  ],
+  "findingCodes": {
+    "DOCUMENT_MISSING": "Im Ersuchen fehlen die Urkundendaten (datenDerUrkunde).",
+    "ANSWER_MISSING": "Mindestens eine Frage des Ersuchens hat keine Entscheidung.",
+    "ANSWER_MISMATCH": "Eine Entscheidung nennt einen anderen Fragecode als die Frage an dieser Position.",
+    "DECISION_NOT_ALLOWED": "Die Entscheidung ist für den Fragecode nicht zulässig.",
+    "ADDRESSEE_AMBIGUOUS": "Eine Rollennummer ist im Ersuchen mehrfach vergeben.",
+    "ADDRESSEE_UNKNOWN": "Eine Adressatenreferenz zeigt auf keine vorhandene Rolle.",
+    "REQUEST_REPEATED": "Nur München: Fragecode mehrfach, eine Zuordnung je Frage ist nicht möglich.",
+    "VERSION_UNSUPPORTED": "Nur München: Die XJustiz-Version wird nicht unterstützt.",
+    "OTHER": "Ablehnung ohne passenden Befundcode."
+  }
+}
