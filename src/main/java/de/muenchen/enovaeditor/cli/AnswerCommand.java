@@ -48,9 +48,12 @@ final class AnswerCommand implements Callable<Integer> {
                     + "Kann entfallen, wenn persönliche Kontaktdaten hinterlegt sind.")
     private String caseworker;
 
-    @Option(names = "--decision", paramLabel = "ERSUCHEN=ENTSCHEIDUNG",
+    @Option(names = "--decision", paramLabel = "ERSUCHEN=ENTSCHEIDUNG[@GRUNDSTÜCKE]",
             description = "Sachentscheidung zu einem Ersuchen, zum Beispiel 011=019. Je Ersuchen einmal angeben, "
                     + "bei einem Ersuchen, das die Nachricht mehrfach enthält, je Vorkommen. "
+                    + "Mit @ und den Nummern der Grundstücke aus „check“ gilt die Entscheidung nur für diese "
+                    + "Grundstücke (Teilentscheidung), zum Beispiel 004=005@1 und 004=031@2,3. "
+                    + "Die Teilentscheidungen zu einem Ersuchen müssen jedes Grundstück genau einmal abdecken. "
                     + "Die Reihenfolge der Angaben ist die Reihenfolge in der Antwort. "
                     + "Eine Entscheidung zu einem Ersuchen, das die Nachricht nicht enthält, wird hinzugefügt "
                     + "wie mit „Frage hinzufügen“ in der Oberfläche.")
@@ -149,22 +152,42 @@ final class AnswerCommand implements Callable<Integer> {
         List<DecisionChoice> choices = new ArrayList<>();
 
         for (String decision : decisions) {
-            int separator = decision.indexOf('=');
+            int scope = decision.indexOf('@');
+            String choice = scope < 0 ? decision : decision.substring(0, scope);
+            int separator = choice.indexOf('=');
 
-            if (separator <= 0 || separator == decision.length() - 1) {
+            if (separator <= 0 || separator == choice.length() - 1) {
                 throw new AppException(
-                        "Die Angabe zu --decision hat nicht die Form ERSUCHEN=ENTSCHEIDUNG.",
+                        "Die Angabe zu --decision hat nicht die Form ERSUCHEN=ENTSCHEIDUNG[@GRUNDSTÜCKE].",
                         List.of(new ErrorDetail("Angabe", decision))
                 );
             }
 
             choices.add(new DecisionChoice(
-                    decision.substring(0, separator).trim(),
-                    decision.substring(separator + 1).trim()
+                    choice.substring(0, separator).trim(),
+                    choice.substring(separator + 1).trim(),
+                    scope < 0 ? List.of() : parseParcels(decision.substring(scope + 1), decision)
             ));
         }
 
         return choices;
+    }
+
+    private static List<Integer> parseParcels(String parcels, String decision) throws AppException {
+        List<Integer> numbers = new ArrayList<>();
+
+        for (String number : parcels.split(",", -1)) {
+            if (!number.strip().matches("[1-9][0-9]{0,5}")) {
+                throw new AppException(
+                        "Die Grundstücke zu --decision sind nicht als Nummern ab 1 angegeben, zum Beispiel 004=005@1,2.",
+                        List.of(new ErrorDetail("Angabe", decision))
+                );
+            }
+
+            numbers.add(Integer.parseInt(number.strip()));
+        }
+
+        return numbers;
     }
 
     // In der Oberfläche steht jedes Ersuchen sichtbar im Formular. Hier darf keines unbemerkt fehlen.
@@ -174,8 +197,10 @@ final class AnswerCommand implements Callable<Integer> {
 
         Map<String, Long> requested = message.requestCodes().stream()
                 .collect(Collectors.groupingBy(code -> code, LinkedHashMap::new, Collectors.counting()));
+        // Die Teilentscheidungen zu einem Ersuchen beantworten es gemeinsam einmal; ihre Vollständigkeit prüft der Kern.
         Map<String, Long> answered = choices.stream()
-                .collect(Collectors.groupingBy(DecisionChoice::requestCode, LinkedHashMap::new, Collectors.counting()));
+                .collect(Collectors.groupingBy(DecisionChoice::requestCode, LinkedHashMap::new,
+                        Collectors.collectingAndThen(Collectors.toList(), AnswerCommand::answerCount)));
 
         for (String omittedCode : omitted) {
             if (!requested.containsKey(omittedCode)) {
@@ -231,6 +256,12 @@ final class AnswerCommand implements Callable<Integer> {
                 );
             }
         }
+    }
+
+    private static long answerCount(List<DecisionChoice> group) {
+        long whole = group.stream().filter(choice -> !choice.isPartial()).count();
+
+        return group.stream().anyMatch(DecisionChoice::isPartial) ? whole + 1 : whole;
     }
 
     private CaseworkerEntry selectCaseworker(CaseworkerContacts.Result contacts) throws AppException {
