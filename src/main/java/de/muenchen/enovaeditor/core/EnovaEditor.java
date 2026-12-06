@@ -15,16 +15,21 @@ import de.muenchen.enovaeditor.xml.DecisionAnswer;
 import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungChecker;
 import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungReader;
 import de.muenchen.enovaeditor.xml.FlurstueckSplitter;
+import de.muenchen.enovaeditor.xml.SchriftgutobjekteWriter;
 import de.muenchen.enovaeditor.xml.XmlLoader;
 import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -52,6 +57,7 @@ public final class EnovaEditor {
     private final XPathTemplateRenderer templateRenderer;
     private final AnswerTransformer answerTransformer;
     private final XmlWriter xmlWriter;
+    private final SchriftgutobjekteWriter schriftgutobjekteWriter = new SchriftgutobjekteWriter();
 
     private EnovaEditor(
             EditorHome home,
@@ -186,12 +192,18 @@ public final class EnovaEditor {
      * Erzeugt die Antwort und speichert sie neben der Eingabedatei.
      * Die Antwort enthält genau die angegebenen Entscheidungen in der angegebenen Reihenfolge, auch wenn die Nachricht
      * weitere oder andere Ersuchen enthält. Derselbe Ersuchen-Code darf mehrfach vorkommen.
+     * <p>
+     * Anlagen werden vor dem Erzeugen gelesen und, wenn ein SHA-256 angegeben ist, gegen ihn geprüft. Sie stehen
+     * als weitere Dokumente in den Schriftgutobjekten; die UUID jedes Dokuments ist aus seinem SHA-256 abgeleitet.
+     *
+     * @throws AttachmentException wenn eine Anlage fehlt, nicht zum SHA-256 passt oder ihr Name doppelt ist
      */
     public SavedAnswer writeAnswer(OpenedMessage message, AnswerRequest request) throws AppException {
         Objects.requireNonNull(message, "message");
         Objects.requireNonNull(request, "request");
 
         List<DecisionAnswer> decisions = checkedDecisions(request);
+        List<AttachedFile> attachments = checkedAttachments(request.attachments());
 
         ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
 
@@ -206,6 +218,14 @@ public final class EnovaEditor {
 
         Document answerDocument = answerTransformer.transform(message.document(), parameters);
 
+        schriftgutobjekteWriter.append(answerDocument, attachments.stream()
+                .map(attachment -> new SchriftgutobjekteWriter.DocumentEntry(
+                        attachment.documentId(),
+                        attachment.documentClass(),
+                        attachment.documentType(),
+                        attachment.fileName()))
+                .toList());
+
         OutputPathUtil.OutputPaths outputPaths =
                 OutputPathUtil.createOutputPaths(message.path(), "Output", clock);
 
@@ -215,7 +235,8 @@ public final class EnovaEditor {
                 answerDocument,
                 outputPaths.xmlPath(),
                 outputPaths.htmlPath(),
-                validate(answerDocument, MessageKind.ANSWER)
+                validate(answerDocument, MessageKind.ANSWER),
+                attachments
         );
     }
 
@@ -416,5 +437,54 @@ public final class EnovaEditor {
         }
 
         return decisions;
+    }
+
+    // Die UUID hängt nur vom Inhalt ab: Dieselbe Datei ergibt dasselbe Dokument, eine geänderte ein anderes.
+    private static List<AttachedFile> checkedAttachments(List<Attachment> attachments) throws AppException {
+        List<AttachedFile> checked = new ArrayList<>();
+        Set<String> fileNames = new HashSet<>();
+
+        for (Attachment attachment : attachments) {
+            Path file = attachment.file();
+
+            if (!Files.isRegularFile(file) || !Files.isReadable(file)) {
+                throw new AttachmentException(
+                        AttachmentException.Reason.ATTACHMENT_MISSING,
+                        "Die Anlage wurde nicht gefunden oder ist nicht lesbar.",
+                        List.of(new ErrorDetail("Datei", file.toString()))
+                );
+            }
+
+            String fileName = file.getFileName().toString();
+
+            if (!fileNames.add(fileName)) {
+                throw new AttachmentException(
+                        AttachmentException.Reason.ATTACHMENT_NAME_DUPLICATE,
+                        "Zwei Anlagen haben denselben Dateinamen.",
+                        List.of(new ErrorDetail("Dateiname", fileName))
+                );
+            }
+
+            String sha256 = FileHashes.sha256(file);
+
+            if (attachment.sha256() != null && !attachment.sha256().strip().equalsIgnoreCase(sha256)) {
+                throw new AttachmentException(
+                        AttachmentException.Reason.ATTACHMENT_HASH,
+                        "Der Inhalt der Anlage passt nicht zum angegebenen SHA-256.",
+                        List.of(
+                                new ErrorDetail("Datei", file.toString()),
+                                new ErrorDetail("Erwartet", attachment.sha256().strip()),
+                                new ErrorDetail("Tatsächlich", sha256)
+                        )
+                );
+            }
+
+            String documentId = UUID.nameUUIDFromBytes(HexFormat.of().parseHex(sha256)).toString();
+
+            checked.add(new AttachedFile(
+                    file, fileName, documentId, sha256, attachment.documentClass(), attachment.documentType()));
+        }
+
+        return checked;
     }
 }
