@@ -3,6 +3,7 @@ package de.muenchen.enovaeditor.xml;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 import java.io.File;
@@ -64,6 +65,34 @@ class AnswerTransformerTest {
                     .stream().map(Node::getTextContent).toList();
             assertEquals(List.of("3", "4"), addressees);
         }
+    }
+
+    @Test
+    void placesManufacturerInfoAndNewParticipationAtSchemaPosition() throws Exception {
+        Document input = xmlLoader.load(INPUT);
+        appendXJustizElement(input, "//tns:nachrichtenkopf", "sendungsprioritaet");
+        appendXJustizElement(input, "//tns:nachrichtenkopf", "auswahl_vertraulichkeit");
+        appendXJustizElement(input, "//tns:grunddaten/tns:verfahrensdaten", "terminsdaten");
+
+        Document output = transform(input, List.of(
+                new DecisionAnswer("012", "Zweite Frage", "019")));
+
+        assertEquals(List.of("herstellerinformation", "sendungsprioritaet", "auswahl_vertraulichkeit"),
+                lastChildNames(output, "//tns:nachrichtenkopf", 3));
+        assertEquals(List.of("beteiligung", "terminsdaten"),
+                lastChildNames(output, "//tns:grunddaten/tns:verfahrensdaten", 2));
+        assertEquals(1, xpathReader.findNodes(output, "//tns:nachrichtenkopf/tns:herstellerinformation").size());
+    }
+
+    private void appendXJustizElement(Document document, String parentXPath, String localName) throws Exception {
+        Element element = document.createElementNS("http://www.xjustiz.de", "tns:" + localName);
+        xpathReader.findNodes(document, parentXPath).getFirst().appendChild(element);
+    }
+
+    private List<String> lastChildNames(Document document, String parentXPath, int count) throws Exception {
+        List<String> names = xpathReader.findNodes(document, parentXPath + "/*")
+                .stream().map(Node::getLocalName).toList();
+        return names.subList(names.size() - count, names.size());
     }
 
     private Document transform(Document input, List<DecisionAnswer> decisions) throws Exception {
