@@ -3,6 +3,7 @@ package de.muenchen.enovaeditor.xml;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import org.junit.jupiter.api.Test;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
 import java.io.File;
@@ -64,6 +65,24 @@ class AnswerTransformerTest {
                     .stream().map(Node::getTextContent).toList();
             assertEquals(List.of("3", "4"), addressees);
         }
+    }
+
+    @Test
+    void doesNotCopyDecisionsFromInput() throws Exception {
+        Document input = xmlLoader.load(INPUT);
+        Element foreignDecision = input.createElementNS("http://www.xjustiz.de", "tns:sachentscheidung");
+        Element code = input.createElementNS("http://www.xjustiz.de", "tns:sachentscheidung");
+        Element value = input.createElement("code");
+        value.setTextContent("032");
+        code.appendChild(value);
+        foreignDecision.appendChild(code);
+        xpathReader.findNodes(input, "//tns:fachdaten/tns:auswahl_GegenstandDerNachricht")
+                .getFirst().appendChild(foreignDecision);
+
+        Document output = transform(input, List.of(
+                new DecisionAnswer("012", "Zweite Frage", "019")));
+
+        assertEquals(List.of("019"), decisionCodes(output));
     }
 
     private Document transform(Document input, List<DecisionAnswer> decisions) throws Exception {

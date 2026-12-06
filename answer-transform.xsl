@@ -384,4 +384,7 @@
     <!-- Weitere Ersuchen werden nicht übernommen; ihre Fragen können im Formular entfernt worden sein. -->
     <xsl:template match="tns:fachdaten/tns:auswahl_GegenstandDerNachricht/tns:ersuchenSachentscheidung[position() > 1]"/>
 
+    <!-- Sachentscheidungen aus der Eingabe werden nie übernommen; die Antwort enthält nur die im Formular ausgewählten Entscheidungen. -->
+    <xsl:template match="tns:fachdaten/tns:auswahl_GegenstandDerNachricht/tns:sachentscheidung"/>
+
 </xsl:stylesheet>
