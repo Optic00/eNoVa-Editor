@@ -1,0 +1,66 @@
+name: XJustiz schema tests
+
+# Runs the tests that need the real XJustiz schema set (XJUSTIZ_SCHEMA).
+# The schema set is not shipped; it is taken from a pinned commit of a public repository.
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # FinnFreiheit/Profilierer, public/schemas/3.6.2 (XJustiz 3.6.2 including DABAG 3.3)
+  SCHEMA_REPOSITORY: https://github.com/FinnFreiheit/Profilierer.git
+  SCHEMA_COMMIT: 0426d3653e82e04804747f9ea6b8f768d6142fff
+  SCHEMA_PATH: public/schemas/3.6.2
+
+jobs:
+  schema-tests:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Fetch XJustiz schema set
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q "$RUNNER_TEMP/xjustiz"
+          cd "$RUNNER_TEMP/xjustiz"
+          git remote add origin "$SCHEMA_REPOSITORY"
+          git sparse-checkout set "$SCHEMA_PATH"
+          git fetch -q --depth 1 origin "$SCHEMA_COMMIT"
+          git checkout -q FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$SCHEMA_COMMIT"
+          schema="$RUNNER_TEMP/xjustiz/$SCHEMA_PATH/xjustiz_2900_dabag_3_3.xsd"
+          test -f "$schema"
+          echo "XJUSTIZ_SCHEMA=$schema" >> "$GITHUB_ENV"
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Run tests with the schema set
+        shell: bash
+        run: ./mvnw -B clean test
+
+      # Tests gated by XJUSTIZ_SCHEMA must have run; a skipped test here means the schema was not found.
+      - name: Check that no schema test was skipped
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -l '<skipped' target/surefire-reports/TEST-*.xml; then
+            echo "::error::Tests were skipped although XJUSTIZ_SCHEMA is set."
+            exit 1
+          fi
