@@ -1,19 +1,16 @@
 package de.muenchen.enovaeditor;
 
 import de.muenchen.enovaeditor.browser.BrowserOpener;
-import de.muenchen.enovaeditor.codelist.CodelistConfig;
-import de.muenchen.enovaeditor.codelist.CodelistDefinition;
 import de.muenchen.enovaeditor.codelist.CodelistEntry;
-import de.muenchen.enovaeditor.codelist.GenericodeReader;
 import de.muenchen.enovaeditor.config.ApplicationPaths;
-import de.muenchen.enovaeditor.config.SenderConfigLoader;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerConfigLoader;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerDialog;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
-import de.muenchen.enovaeditor.config.decision.DecisionConfigLoader;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.config.state.EditorStateStore;
+import de.muenchen.enovaeditor.core.EditorConfiguration;
+import de.muenchen.enovaeditor.core.EditorHome;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.error.ProblemDialog;
@@ -48,9 +45,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -71,10 +66,8 @@ public class MainController {
     private final AnswerTransformer answerTransformer = new AnswerTransformer();
     private final XmlWriter xmlWriter = new XmlWriter();
     private final CaseworkerConfigLoader caseworkerConfigLoader = new CaseworkerConfigLoader();
-    private final SenderConfigLoader senderConfigLoader = new SenderConfigLoader();
     private final ManufacturerInfoLoader manufacturerInfoLoader = new ManufacturerInfoLoader();
     private final ErsuchenSachentscheidungReader ersuchenSachentscheidungReader = new ErsuchenSachentscheidungReader();
-    private final DecisionConfigLoader decisionConfigLoader = new DecisionConfigLoader();
     private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
     private final EditorStateStore editorStateStore = new EditorStateStore();
 
@@ -82,15 +75,12 @@ public class MainController {
 
     private final BooleanProperty decisionMissing = new SimpleBooleanProperty(true);
     private final List<DecisionRow> decisionRows = new ArrayList<>();
-    private final List<CodelistEntry> decisionEntries = new ArrayList<>();
     private Path openedXmlPath;
     private Path lastXmlDirectory;
     private Path caseworkersFile;
     private boolean caseworkersFromInstallationDirectory;
-    private String senderName;
-    private Map<String, List<String>> allowedDecisionsByRequestCode = Map.of();
-    private Map<String, String> requestLabelsByCode = Map.of();
-    private List<CodelistEntry> requestEntries = List.of();
+    private EditorHome home;
+    private EditorConfiguration configuration;
     @FXML
     private StackPane multipleDecisionBox;
 
@@ -146,11 +136,11 @@ public class MainController {
     }
 
     public void loadStartupConfiguration() throws AppException {
-        loadSenderName();
+        home = EditorHome.detect();
+        configuration = EditorConfiguration.load(home.applicationDirectory());
+        senderNameLabel.setText(configuration.senderName());
         loadCaseworkers();
-        loadDecisions();
-        loadDecisionMappings();
-        loadRequestLabels();
+        updateAddRequestItems();
         HelpLink.configure(helpLink);
         lastXmlDirectory = editorStateStore.loadLastXmlDirectory();
     }
@@ -262,7 +252,7 @@ public class MainController {
             List<DecisionAnswer> decisions = decisionRows.stream()
                     .map(row -> new DecisionAnswer(
                             row.requestCode(),
-                            requestLabelsByCode.get(row.requestCode()),
+                            configuration.requestLabel(row.requestCode()),
                             row.decisionComboBox().getValue().code()))
                     .toList();
 
@@ -590,7 +580,7 @@ public class MainController {
     }
 
     private void addDecisionRow(String requestCode) throws AppException {
-        List<CodelistEntry> allowedDecisionEntries = getAllowedDecisionEntries(requestCode);
+        List<CodelistEntry> allowedDecisionEntries = configuration.allowedDecisions(requestCode);
         ComboBox<CodelistEntry> comboBox = createDecisionComboBox(allowedDecisionEntries);
         decisionRows.add(new DecisionRow(requestCode, comboBox));
         refreshDecisionRows();
@@ -605,7 +595,7 @@ public class MainController {
                     (row + 1) + ". " + formatCodelistEntry(
                             new CodelistEntry(
                                     decisionRow.requestCode(),
-                                    requestLabelsByCode.get(decisionRow.requestCode())
+                                    configuration.requestLabel(decisionRow.requestCode())
                             )
                     )
             );
@@ -643,24 +633,6 @@ public class MainController {
         return comboBox;
     }
 
-    private List<CodelistEntry> getAllowedDecisionEntries(String requestCode) throws AppException {
-
-        List<String> allowedDecisionCodes = allowedDecisionsByRequestCode.get(requestCode);
-
-        List<CodelistEntry> allowedEntries = decisionEntries.stream()
-                .filter(entry -> allowedDecisionCodes.contains(entry.code()))
-                .toList();
-
-        if (allowedEntries.isEmpty()) {
-            throw new AppException(
-                    "Für das Ersuchen ist keine auswählbare Sachentscheidung konfiguriert.",
-                    List.of(new ErrorDetail("Request-Code", requestCode))
-            );
-        }
-
-        return allowedEntries;
-    }
-
     private List<String> readRequestCodes(List<Node> requests) throws AppException {
 
         List<String> requestCodes = new ArrayList<>();
@@ -668,14 +640,14 @@ public class MainController {
         for (Node request : requests) {
             String requestCode = ersuchenSachentscheidungReader.readRequestCode(request);
 
-            if (!allowedDecisionsByRequestCode.containsKey(requestCode)) {
+            if (!configuration.hasDecisionMapping(requestCode)) {
                 throw new AppException(
                         "Für das Ersuchen ist keine Entscheidungszuordnung konfiguriert.",
                         List.of(new ErrorDetail("Request-Code", requestCode))
                 );
             }
 
-            if (!requestLabelsByCode.containsKey(requestCode)) {
+            if (!configuration.hasRequestLabel(requestCode)) {
                 throw new AppException(
                         "Für das Ersuchen ist keine Bezeichnung konfiguriert.",
                         List.of(new ErrorDetail("Request-Code", requestCode))
@@ -785,11 +757,6 @@ public class MainController {
         });
     }
 
-    private void loadSenderName() throws AppException {
-        senderName = senderConfigLoader.loadSenderName();
-        senderNameLabel.setText(senderName);
-    }
-
     @FXML
     protected void onKontaktdatenClick() {
         boolean saved;
@@ -798,7 +765,7 @@ public class MainController {
             saved = CaseworkerDialog.show(
                     fileStatusLabel.getScene().getWindow(),
                     userCaseworkersFile(),
-                    loadTelekommunikationsarten()
+                    configuration.telekommunikationsarten()
             );
         } catch (Exception exception) {
             ProblemDialog.show(
@@ -982,84 +949,19 @@ public class MainController {
         }
     }
 
-    private List<CodelistEntry> loadTelekommunikationsarten() throws AppException {
-        CodelistConfig config = new CodelistConfig();
-        CodelistDefinition definition = config.get("telekommunikationsart");
-        Path codelistFile = resolveCodelistFile(definition);
-
-        return new GenericodeReader().readAll(codelistFile, definition);
-    }
-
-    private void loadDecisions() throws AppException {
-        CodelistConfig config = new CodelistConfig();
-        CodelistDefinition definition = config.get("sachentscheidung");
-        Path codelistFile = resolveCodelistFile(definition);
-        List<CodelistEntry> entries = new GenericodeReader().readAll(codelistFile, definition);
-
-        if (entries.isEmpty()) {
-            throw new AppException(
-                    "Die Sachentscheidung-Codelist enthält keine auswählbaren Einträge.",
-                    List.of(new ErrorDetail("Datei", codelistFile.toString()))
-            );
-        }
-
-        decisionEntries.clear();
-        decisionEntries.addAll(entries);
-    }
-
-    private void loadRequestLabels() throws AppException {
-        CodelistConfig config = new CodelistConfig();
-        CodelistDefinition definition = config.get("ersuchenSachentscheidung");
-        Path codelistFile = resolveCodelistFile(definition);
-        List<CodelistEntry> entries = new GenericodeReader().readAll(codelistFile, definition);
-
-        if (entries.isEmpty()) {
-            throw new AppException(
-                    "Die Ersuchen-Sachentscheidung-Codelist enthält keine Einträge.",
-                    List.of(new ErrorDetail("Datei", codelistFile.toString()))
-            );
-        }
-
-        Map<String, String> labels = new LinkedHashMap<>();
-
-        for (CodelistEntry entry : entries) {
-            if (labels.putIfAbsent(entry.code(), entry.value()) != null) {
-                throw new AppException(
-                        "Die Ersuchen-Sachentscheidung-Codelist enthält einen Code mehrfach.",
-                        List.of(
-                                new ErrorDetail("Datei", codelistFile.toString()),
-                                new ErrorDetail("Code", entry.code())
-                        )
-                );
-            }
-        }
-
-        requestLabelsByCode = Map.copyOf(labels);
-        requestEntries = entries.stream()
-                .filter(entry -> allowedDecisionsByRequestCode.containsKey(entry.code()))
-                .toList();
-        updateAddRequestItems();
-    }
-
     // Fragen, die schon im Formular stehen, werden nicht noch einmal angeboten.
     private void updateAddRequestItems() {
         Set<String> codesInForm = decisionRows.stream()
                 .map(DecisionRow::requestCode)
                 .collect(Collectors.toSet());
 
-        addRequestComboBox.getItems().setAll(requestEntries.stream()
+        List<CodelistEntry> requestTypes = configuration == null
+                ? List.<CodelistEntry>of()
+                : configuration.requestTypes();
+
+        addRequestComboBox.getItems().setAll(requestTypes.stream()
                 .filter(entry -> !codesInForm.contains(entry.code()))
                 .toList());
-    }
-
-    private Path resolveCodelistFile(CodelistDefinition definition) throws AppException {
-        return ApplicationPaths.getApplicationDirectory()
-                .resolve("codelists")
-                .resolve(definition.file());
-    }
-
-    private void loadDecisionMappings() throws AppException {
-        allowedDecisionsByRequestCode = decisionConfigLoader.load();
     }
 
     private void clearFormFields() {
