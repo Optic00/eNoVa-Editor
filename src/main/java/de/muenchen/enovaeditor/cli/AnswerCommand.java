@@ -16,6 +16,9 @@ import picocli.CommandLine.ParentCommand;
 
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -61,6 +64,15 @@ final class AnswerCommand implements Callable<Integer> {
                     + "bei einem mehrfach enthaltenen Ersuchen alle Vorkommen.")
     private List<String> omitted = new ArrayList<>();
 
+    @Option(names = "--message-id", paramLabel = "UUID",
+            description = "Nachrichten-ID der Antwort. Ohne Angabe wird eine neue erzeugt.")
+    private String messageId;
+
+    @Option(names = "--created-at", paramLabel = "ZEITPUNKT",
+            description = "Erstellungszeitpunkt der Antwort mit Zeitzone, zum Beispiel 2026-12-06T12:00:00+01:00. "
+                    + "Ohne Angabe gilt die aktuelle Zeit. Mit --message-id ergeben gleiche Eingaben dieselbe Datei.")
+    private String createdAt;
+
     @Option(names = "--no-html",
             description = "Erzeugt keine HTML-Ansicht der Antwort.")
     private boolean noHtml;
@@ -85,13 +97,14 @@ final class AnswerCommand implements Callable<Integer> {
                 selectCaseworker(contacts).name(),
                 contacts.file(),
                 choices
-        ));
+        ).withIdentity(messageId, parseCreatedAt()));
 
         if (cli.json()) {
             return printJson(editor, message, answer);
         }
 
         out.println("Antwort: " + answer.xmlPath());
+        out.println("SHA-256: " + answer.sha256());
         cli.printValidation("der Antwort", answer.validation());
 
         if (noHtml) {
@@ -135,6 +148,9 @@ final class AnswerCommand implements Callable<Integer> {
         result.put("answer", answer.xmlPath().toString());
         result.put("html", html == null ? null : html.toString());
         result.put("validation", JsonResults.validation(answer.validation()));
+        result.put("messageId", answer.messageId());
+        result.put("createdAt", answer.createdAt().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME));
+        result.put("sha256", answer.sha256());
 
         if (htmlProblem != null) {
             result.put("error", JsonResults.error(htmlProblem));
@@ -143,6 +159,22 @@ final class AnswerCommand implements Callable<Integer> {
         cli.printJson(result);
 
         return htmlProblem == null ? ExitCodes.OK : ExitCodes.PARTIAL;
+    }
+
+    private OffsetDateTime parseCreatedAt() throws AppException {
+
+        if (createdAt == null) {
+            return null;
+        }
+
+        try {
+            return OffsetDateTime.parse(createdAt);
+        } catch (DateTimeParseException exception) {
+            throw new AppException(
+                    "Die Angabe zu --created-at ist kein Zeitpunkt mit Zeitzone wie 2026-12-06T12:00:00+01:00.",
+                    List.of(new ErrorDetail("Angabe", createdAt))
+            );
+        }
     }
 
     private List<DecisionChoice> parseDecisions() throws AppException {
