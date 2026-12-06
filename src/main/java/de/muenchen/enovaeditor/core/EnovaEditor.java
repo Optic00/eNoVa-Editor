@@ -48,6 +48,7 @@ public final class EnovaEditor {
     private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
     private final HtmlWriter htmlWriter = new HtmlWriter();
     private final ManufacturerInfoLoader manufacturerInfoLoader = new ManufacturerInfoLoader();
+    private final CaseworkerContacts caseworkers;
     private final TemplateLoader templateLoader;
     private final XPathTemplateRenderer templateRenderer;
     private final AnswerTransformer answerTransformer;
@@ -57,6 +58,7 @@ public final class EnovaEditor {
         this.home = home;
         this.configuration = configuration;
         this.clock = clock;
+        this.caseworkers = new CaseworkerContacts(home);
         this.templateLoader = new TemplateLoader(home.applicationDirectory());
         this.templateRenderer = new XPathTemplateRenderer(home.applicationDirectory());
         this.answerTransformer = new AnswerTransformer(home.applicationDirectory());
@@ -84,6 +86,10 @@ public final class EnovaEditor {
 
     public EditorConfiguration configuration() {
         return configuration;
+    }
+
+    public CaseworkerContacts caseworkers() {
+        return caseworkers;
     }
 
     /**

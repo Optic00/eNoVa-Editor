@@ -2,12 +2,11 @@ package de.muenchen.enovaeditor;
 
 import de.muenchen.enovaeditor.browser.BrowserOpener;
 import de.muenchen.enovaeditor.codelist.CodelistEntry;
-import de.muenchen.enovaeditor.config.ApplicationPaths;
-import de.muenchen.enovaeditor.config.caseworker.CaseworkerConfigLoader;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerDialog;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
 import de.muenchen.enovaeditor.config.state.EditorStateStore;
 import de.muenchen.enovaeditor.core.AnswerRequest;
+import de.muenchen.enovaeditor.core.CaseworkerContacts;
 import de.muenchen.enovaeditor.core.DecisionChoice;
 import de.muenchen.enovaeditor.core.EditorConfiguration;
 import de.muenchen.enovaeditor.core.EditorHome;
@@ -38,10 +37,8 @@ import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -55,7 +52,6 @@ public class MainController {
     private static final double CASEWORKER_WIDTH_PADDING = 50;
 
     private final BrowserOpener browserOpener = new BrowserOpener();
-    private final CaseworkerConfigLoader caseworkerConfigLoader = new CaseworkerConfigLoader();
     private final EditorStateStore editorStateStore = new EditorStateStore();
 
     private final ObjectProperty<OpenedMessage> openedMessage = new SimpleObjectProperty<>(null);
@@ -66,7 +62,6 @@ public class MainController {
     private Path caseworkersFile;
     private boolean caseworkersFromInstallationDirectory;
     private EnovaEditor editor;
-    private EditorHome home;
     private EditorConfiguration configuration;
     @FXML
     private StackPane multipleDecisionBox;
@@ -123,8 +118,7 @@ public class MainController {
     }
 
     public void loadStartupConfiguration() throws AppException {
-        home = EditorHome.detect();
-        editor = EnovaEditor.load(home);
+        editor = EnovaEditor.load(EditorHome.detect());
         configuration = editor.configuration();
         senderNameLabel.setText(configuration.senderName());
         loadCaseworkers();
@@ -635,7 +629,7 @@ public class MainController {
         try {
             saved = CaseworkerDialog.show(
                     fileStatusLabel.getScene().getWindow(),
-                    userCaseworkersFile(),
+                    editor.caseworkers().userFile(),
                     configuration.telekommunikationsarten()
             );
         } catch (Exception exception) {
@@ -670,10 +664,9 @@ public class MainController {
     }
 
     private void loadCaseworkers() throws AppException {
-        Path installationFile = ApplicationPaths.getApplicationDirectory()
-                .resolve(CaseworkerConfigLoader.CONFIG_FILE);
+        CaseworkerContacts contacts = editor.caseworkers();
 
-        boolean installationFileExists = Files.exists(installationFile);
+        boolean installationFileExists = contacts.installationFileExists();
 
         kontaktdatenButton.setVisible(!installationFileExists);
         kontaktdatenButton.setManaged(!installationFileExists);
@@ -684,49 +677,25 @@ public class MainController {
         caseworkerNameLabel.setVisible(!installationFileExists);
         caseworkerNameLabel.setManaged(!installationFileExists);
 
-        List<CaseworkerEntry> caseworkerEntries = List.of();
-        Path loadedFile = null;
+        CaseworkerContacts.Result result = contacts.read();
 
-        if (installationFileExists) {
-            caseworkerEntries = caseworkerConfigLoader.load(installationFile);
-            loadedFile = installationFile;
-
-        } else {
-            Path userFile = userCaseworkersFile();
-
-            if (userFile != null && Files.exists(userFile)) {
-                try {
-                    caseworkerEntries = caseworkerConfigLoader.load(userFile);
-                    loadedFile = userFile;
-                } catch (AppException exception) {
-                    backUpInvalidUserFile(userFile, exception);
-                }
-
-                if (caseworkerEntries.size() > 1) {
-                    caseworkerEntries = List.of();
-                    loadedFile = null;
-                    backUpUserFileWithSeveralEntries(userFile);
-                }
+        if (result.rejectedUserFile() != null) {
+            if (result.problem() != null) {
+                backUpInvalidUserFile(result.rejectedUserFile(), result.problem());
+            } else {
+                backUpUserFileWithSeveralEntries(result.rejectedUserFile());
             }
         }
 
-        caseworkersFile = loadedFile;
+        caseworkersFile = result.file();
         caseworkersFromInstallationDirectory = installationFileExists;
 
-        showCaseworkers(caseworkerEntries);
-    }
-
-    private Path userCaseworkersFile() throws AppException {
-        Path userDirectory = ApplicationPaths.getUserDirectory();
-
-        return userDirectory == null
-                ? null
-                : userDirectory.resolve(CaseworkerConfigLoader.CONFIG_FILE);
+        showCaseworkers(result.entries());
     }
 
     private void backUpInvalidUserFile(Path userFile, AppException problem) {
         List<ErrorDetail> details = new ArrayList<>();
-        Path backupFile = renameToInvalid(userFile);
+        Path backupFile = editor.caseworkers().quarantine(userFile);
 
         if (backupFile != null) {
             details.add(new ErrorDetail("Gesicherte Datei", backupFile.toString()));
@@ -747,7 +716,7 @@ public class MainController {
     }
 
     private void backUpUserFileWithSeveralEntries(Path userFile) {
-        Path backupFile = renameToInvalid(userFile);
+        Path backupFile = editor.caseworkers().quarantine(userFile);
 
         Alert warning = new Alert(Alert.AlertType.WARNING);
         warning.setTitle("Persönliche Kontaktdaten ungültig");
@@ -765,17 +734,6 @@ public class MainController {
         warning.getDialogPane().setContent(message);
         warning.getDialogPane().setPrefWidth(600);
         warning.showAndWait();
-    }
-
-    private Path renameToInvalid(Path userFile) {
-        Path backupFile = userFile.resolveSibling(CaseworkerConfigLoader.CONFIG_FILE + ".ungueltig");
-
-        try {
-            Files.move(userFile, backupFile, StandardCopyOption.REPLACE_EXISTING);
-            return backupFile;
-        } catch (IOException e) {
-            return null;
-        }
     }
 
     private void showCaseworkers(List<CaseworkerEntry> caseworkerEntries) {

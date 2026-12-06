@@ -60,7 +60,7 @@ public final class TestHome {
                 }
             }
 
-            return new EditorHome(application, user);
+            return EditorHome.of(application, user);
         } catch (IOException exception) {
             throw new UncheckedIOException(exception);
         }
