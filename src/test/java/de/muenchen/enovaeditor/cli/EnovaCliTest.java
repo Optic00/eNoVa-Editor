@@ -449,6 +449,41 @@ class EnovaCliTest {
     }
 
     @Test
+    void answerWithMessageIdAndTimeIsReproducible() throws Exception {
+        String[] args = {"--json", "--file-number", "AZ-81", "--caseworker", "Antonia", "--no-html",
+                "--message-id", "00000000-0000-4000-8000-000000000001", "--created-at", "2026-12-06T12:00:00+01:00",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"};
+
+        Path first = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work.resolve("a"));
+        assertEquals(ExitCodes.OK, run(concat(new String[]{"answer", first.toString()}, args)));
+        String firstOut = out;
+
+        Path second = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work.resolve("b"));
+        assertEquals(ExitCodes.OK, run(concat(new String[]{"answer", second.toString()}, args)));
+
+        assertTrue(out.contains(",\"messageId\":\"00000000-0000-4000-8000-000000000001\""
+                + ",\"createdAt\":\"2026-12-06T12:00:00+01:00\",\"sha256\":\""), out);
+        String hash = out.substring(out.indexOf("\"sha256\":"));
+        assertTrue(firstOut.contains(hash), firstOut);
+        assertEquals(
+                Files.mismatch(work.resolve("a").resolve(ANSWER_BASE + ".xml"), work.resolve("b").resolve(ANSWER_BASE + ".xml")),
+                -1L
+        );
+    }
+
+    @Test
+    void answerRejectsACreationTimeWithoutZone() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(), "--file-number", "AZ-81",
+                "--caseworker", "Antonia", "--created-at", "2026-12-06T12:00:00",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertTrue(err.contains("--created-at"), err);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
     void answerAsJsonWithFailedHtmlViewIsAPartialSuccess() throws Exception {
         Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
         Files.delete(home.applicationDirectory().resolve("Output.htm"));
