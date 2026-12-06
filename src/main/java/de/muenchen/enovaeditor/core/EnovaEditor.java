@@ -423,27 +423,26 @@ public final class EnovaEditor {
     }
 
     // Eine Prüfung, die nicht möglich ist, darf weder das Öffnen noch das Speichern verhindern.
+    // Jede Prüfung läuft und wird einzeln ausgewiesen, auch wenn eine andere nicht möglich war.
     private ValidationReport validate(Document document, MessageKind kind) {
-
-        if (validators.isEmpty()) {
-            return ValidationReport.notChecked();
-        }
-
-        List<ValidationFinding> findings = new ArrayList<>();
+        List<ValidationReport.Check> checks = new ArrayList<>();
 
         for (MessageValidator validator : validators) {
             try {
-                findings.addAll(validator.validate(document, kind));
+                List<ValidationFinding> findings = validator.validate(document, kind);
+                checks.add(new ValidationReport.Check(
+                        validator.name(),
+                        findings.isEmpty() ? ValidationReport.Status.VALID : ValidationReport.Status.INVALID,
+                        findings,
+                        null
+                ));
             } catch (AppException exception) {
-                return new ValidationReport(ValidationReport.Status.NOT_CHECKED, findings, exception);
+                checks.add(new ValidationReport.Check(
+                        validator.name(), ValidationReport.Status.NOT_CHECKED, List.of(), exception));
             }
         }
 
-        return new ValidationReport(
-                findings.isEmpty() ? ValidationReport.Status.VALID : ValidationReport.Status.INVALID,
-                findings,
-                null
-        );
+        return ValidationReport.of(checks);
     }
 
     // XJustiz verlangt für die eigene Nachrichten-ID eine UUID in der Schreibweise 8-4-4-4-12.

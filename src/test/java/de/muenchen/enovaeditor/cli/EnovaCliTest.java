@@ -555,7 +555,7 @@ class EnovaCliTest {
         assertTrue(out.contains("\"preview\":" + json(preview)), out);
         assertTrue(out.contains("\"requests\":[{\"index\":1,\"code\":\""), out);
         assertTrue(out.contains("\"allowedDecisions\":[{\"code\":\""), out);
-        assertTrue(out.contains("\"validation\":{\"status\":\"NOT_CHECKED\",\"findings\":[],\"problem\":null}"), out);
+        assertTrue(out.contains("\"validation\":{\"status\":\"NOT_CHECKED\",\"findings\":[],\"problem\":null,\"checks\":[]}"), out);
         assertEquals("", err);
         assertTrue(Files.exists(preview));
     }

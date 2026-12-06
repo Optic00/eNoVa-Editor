@@ -191,21 +191,35 @@ public final class EnovaCli implements Runnable {
 
     void printValidation(String subject, ValidationReport validation) {
         PrintWriter out = out();
+        out.println("Prüfung " + subject + ": " + summary(validation.status(), validation.findings(),
+                validation.problem(), " (keine zusätzliche Prüfung eingerichtet)"));
 
-        switch (validation.status()) {
-            case VALID -> out.println("Prüfung " + subject + ": ohne Befund");
-            case INVALID -> {
-                out.println("Prüfung " + subject + ": " + validation.findings().size() + " Befund(e)");
-
-                for (ValidationFinding finding : validation.findings()) {
-                    out.println("  " + position(finding) + finding.message()
-                            + (finding.code() == null ? "" : " [" + finding.code() + "]"));
-                }
+        // Bei mehreren Prüfungen steht jede für sich, damit etwa ein Schemabefund nicht im Profil untergeht.
+        if (validation.checks().size() > 1) {
+            for (ValidationReport.Check check : validation.checks()) {
+                out.println("  " + check.name() + ": "
+                        + summary(check.status(), check.findings(), check.problem(), ""));
+                printFindings(out, "    ", check.findings());
             }
-            case NOT_CHECKED -> out.println("Prüfung " + subject + ": nicht durchgeführt"
-                    + (validation.problem() == null
-                    ? " (keine zusätzliche Prüfung eingerichtet)"
-                    : " (" + validation.problem().getMessage() + ")"));
+        } else {
+            printFindings(out, "  ", validation.findings());
+        }
+    }
+
+    private static String summary(ValidationReport.Status status, List<ValidationFinding> findings,
+                                  AppException problem, String withoutCheck) {
+        return switch (status) {
+            case VALID -> "ohne Befund";
+            case INVALID -> findings.size() + " Befund(e)";
+            case NOT_CHECKED -> "nicht durchgeführt"
+                    + (problem == null ? withoutCheck : " (" + problem.getMessage() + ")");
+        };
+    }
+
+    private static void printFindings(PrintWriter out, String indent, List<ValidationFinding> findings) {
+        for (ValidationFinding finding : findings) {
+            out.println(indent + position(finding) + finding.message()
+                    + (finding.code() == null ? "" : " [" + finding.code() + "]"));
         }
     }
 

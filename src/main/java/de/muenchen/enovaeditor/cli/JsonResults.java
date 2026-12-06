@@ -36,21 +36,37 @@ final class JsonResults {
     }
 
     static Map<String, Object> validation(ValidationReport report) {
-        List<Object> findings = new ArrayList<>();
+        List<Object> checks = new ArrayList<>();
 
-        for (ValidationFinding finding : report.findings()) {
+        for (ValidationReport.Check check : report.checks()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("name", check.name());
+            entry.put("status", check.status().name());
+            entry.put("findings", findings(check.findings()));
+            entry.put("problem", check.problem() == null ? null : error(check.problem()));
+            checks.add(entry);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", report.status().name());
+        result.put("findings", findings(report.findings()));
+        result.put("problem", report.problem() == null ? null : error(report.problem()));
+        result.put("checks", checks);
+        return result;
+    }
+
+    private static List<Object> findings(List<ValidationFinding> findings) {
+        List<Object> result = new ArrayList<>();
+
+        for (ValidationFinding finding : findings) {
             Map<String, Object> entry = new LinkedHashMap<>();
             entry.put("message", finding.message());
             entry.put("line", finding.line());
             entry.put("column", finding.column());
             entry.put("code", finding.code());
-            findings.add(entry);
+            result.add(entry);
         }
 
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("status", report.status().name());
-        result.put("findings", findings);
-        result.put("problem", report.problem() == null ? null : error(report.problem()));
         return result;
     }
 

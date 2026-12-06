@@ -45,6 +45,11 @@ public final class XsdMessageValidator implements MessageValidator {
     }
 
     @Override
+    public String name() {
+        return "schema";
+    }
+
+    @Override
     public List<ValidationFinding> validate(Document document, MessageKind kind) throws AppException {
         Validator validator = schema().newValidator();
         List<ValidationFinding> findings = new ArrayList<>();

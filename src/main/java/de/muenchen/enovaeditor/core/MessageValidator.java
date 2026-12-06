@@ -15,6 +15,11 @@ import java.util.List;
  */
 public interface MessageValidator {
 
+    /** Name der Prüfung im Ergebnis, zum Beispiel {@code schema}; ohne eigene Angabe der Klassenname. */
+    default String name() {
+        return getClass().getSimpleName();
+    }
+
     /**
      * @return die Befunde, leer wenn die Nachricht die Prüfung besteht
      * @throws AppException wenn die Prüfung nicht durchgeführt werden kann, etwa weil ein Schema fehlt
