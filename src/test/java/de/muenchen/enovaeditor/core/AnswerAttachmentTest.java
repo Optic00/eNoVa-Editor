@@ -75,6 +75,25 @@ class AnswerAttachmentTest {
     }
 
     @Test
+    void sameContentUnderAnotherNameGetsAnotherDocumentId() throws Exception {
+        Path copy = Files.copy(letter, letter.resolveSibling("bescheid-kopie.pdf"));
+
+        SavedAnswer answer = editor.writeAnswer(message, request().withAttachments(List.of(
+                new Attachment(letter, null), new Attachment(copy, null))));
+
+        assertEquals(2, answer.attachments().stream().map(AttachedFile::documentId).distinct().count());
+    }
+
+    @Test
+    void rejectsANameTheAnswerAlreadyUses() throws Exception {
+        Path named = Files.writeString(Files.createDirectories(tempDir.resolve("gleich")).resolve("XJustiz_Nachricht.xml"), "x");
+        Path signature = Files.writeString(tempDir.resolve("gleich").resolve("xjustiz_nachricht.xml.pkcs7"), "x");
+
+        assertRejected(AttachmentException.Reason.ATTACHMENT_NAME_DUPLICATE, new Attachment(named, null));
+        assertRejected(AttachmentException.Reason.ATTACHMENT_NAME_DUPLICATE, new Attachment(signature, null));
+    }
+
+    @Test
     void rejectsAWrongHashAndSavesNothing() throws Exception {
         assertRejected(AttachmentException.Reason.ATTACHMENT_HASH, new Attachment(letter, "00".repeat(32)));
     }

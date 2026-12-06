@@ -21,13 +21,14 @@ import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -217,6 +218,8 @@ public final class EnovaEditor {
         );
 
         Document answerDocument = answerTransformer.transform(message.document(), parameters);
+
+        requireUnusedFileNames(answerDocument, attachments);
 
         schriftgutobjekteWriter.append(answerDocument, attachments.stream()
                 .map(attachment -> new SchriftgutobjekteWriter.DocumentEntry(
@@ -457,7 +460,8 @@ public final class EnovaEditor {
 
             String fileName = file.getFileName().toString();
 
-            if (!fileNames.add(fileName)) {
+            // Groß- und Kleinschreibung zählen nicht: Auf manchen Systemen wäre es dieselbe Datei.
+            if (!fileNames.add(fileName.toLowerCase(Locale.ROOT))) {
                 throw new AttachmentException(
                         AttachmentException.Reason.ATTACHMENT_NAME_DUPLICATE,
                         "Zwei Anlagen haben denselben Dateinamen.",
@@ -479,12 +483,34 @@ public final class EnovaEditor {
                 );
             }
 
-            String documentId = UUID.nameUUIDFromBytes(HexFormat.of().parseHex(sha256)).toString();
+            // Aus Inhalt und Dateiname: wiederholbar, aber verschieden für gleiche Inhalte unter anderem Namen.
+            String documentId = UUID.nameUUIDFromBytes(
+                    (sha256 + "/" + fileName).getBytes(StandardCharsets.UTF_8)).toString();
 
             checked.add(new AttachedFile(
                     file, fileName, documentId, sha256, attachment.documentClass(), attachment.documentType()));
         }
 
         return checked;
+    }
+
+    // Eine Anlage darf keinen Dateinamen tragen, den die Antwort schon nennt, etwa xjustiz_nachricht.xml.
+    private static void requireUnusedFileNames(Document answer, List<AttachedFile> attachments) throws AppException {
+        Set<String> used = new HashSet<>();
+        var names = answer.getElementsByTagNameNS("http://www.xjustiz.de", "dateiname");
+
+        for (int i = 0; i < names.getLength(); i++) {
+            used.add(names.item(i).getTextContent().strip().toLowerCase(Locale.ROOT));
+        }
+
+        for (AttachedFile attachment : attachments) {
+            if (used.contains(attachment.fileName().toLowerCase(Locale.ROOT))) {
+                throw new AttachmentException(
+                        AttachmentException.Reason.ATTACHMENT_NAME_DUPLICATE,
+                        "Die Antwort enthält schon eine Datei mit dem Namen der Anlage.",
+                        List.of(new ErrorDetail("Dateiname", attachment.fileName()))
+                );
+            }
+        }
     }
 }
