@@ -66,14 +66,16 @@ final class CheckCommand implements Callable<Integer> {
             out.println("Aufteilbar: nein");
         }
 
-        // Wie in der Oberfläche entsteht die Vorschau, bevor die Ersuchen gegen die Konfiguration geprüft werden.
+        // Die Ersuchen werden vor der Vorschau gegen die Konfiguration geprüft. Scheitert das, ist nichts gespeichert.
+        List<Request> requests = editor.requests(message);
+
         if (preview) {
             out.println("HTML-Vorschau: " + editor.writePreview(message));
         }
 
         out.println("Ersuchen:");
 
-        for (Request request : editor.requests(message)) {
+        for (Request request : requests) {
             out.println("  " + request.code() + "  " + request.label());
             out.println("       Zulässige Entscheidungen: " + request.allowedDecisions().stream()
                     .map(CodelistEntry::code)
@@ -102,11 +104,13 @@ final class CheckCommand implements Callable<Integer> {
             result.put("split", null);
         }
 
+        List<Request> checkedRequests = editor.requests(message);
+
         result.put("preview", preview ? editor.writePreview(message).toString() : null);
 
         List<Object> requests = new ArrayList<>();
 
-        for (Request request : editor.requests(message)) {
+        for (Request request : checkedRequests) {
             List<Object> allowedDecisions = new ArrayList<>();
 
             for (CodelistEntry decision : request.allowedDecisions()) {

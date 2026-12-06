@@ -136,6 +136,19 @@ class EnovaCliTest {
     }
 
     @Test
+    void checkWithPreviewWritesNothingWhenARequestIsNotConfigured() throws Exception {
+        Path input = messageWithRequests("011", "999");
+
+        assertEquals(ExitCodes.FAILED, run("check", input.toString(), "--preview"));
+        assertTrue(err.contains("Request-Code: 999"), err);
+        assertEquals(List.of(input), filesInWork());
+
+        assertEquals(ExitCodes.FAILED, run("check", input.toString(), "--preview", "--json"));
+        assertTrue(out.contains("\"status\":\"failed\""), out);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
     void stacktraceIsOnlyPrintedOnRequest() throws Exception {
         assertEquals(ExitCodes.FAILED, run("check", work.resolve("fehlt.xml").toString(), "--stacktrace"));
 
