@@ -1,0 +1,8 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "T6_teilentscheidung",
+  "title": "004 je Grundstück verschieden (Grundstück 1: 005, Grundstück 2: 031), dazu 018",
+  "status": "ACCEPTED",
+  "findings": [],
+  "note": "Teilentscheidung: je Grundstück eine eigene Sachentscheidung, das Grundstück steht im Hinweis (XJustiz 3.6.2 hat keinen Verweis von der Sachentscheidung auf ein Grundstück)."
+}

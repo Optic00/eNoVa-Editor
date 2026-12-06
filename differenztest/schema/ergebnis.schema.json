@@ -66,6 +66,8 @@
               "SCHEMA_INVALID",
               "REQUEST_REPEATED",
               "VERSION_UNSUPPORTED",
+              "PARCEL_SCOPE_INVALID",
+              "REQUEST_UNSUPPORTED",
               "OTHER"
             ]
           },

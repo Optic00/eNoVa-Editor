@@ -1,0 +1,10 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F8_teilentscheidung_unvollstaendig",
+  "title": "004 nur für Grundstück 1 entschieden, Grundstück 2 offen",
+  "status": "REJECTED",
+  "findings": [
+    "PARCEL_SCOPE_INVALID"
+  ],
+  "note": null
+}

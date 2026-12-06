@@ -20,7 +20,8 @@
           "requestIndex": { "type": "integer", "minimum": 1 },
           "requestCode": { "type": "string", "pattern": "^[0-9]{3}$" },
           "decisionCode": { "type": "string", "pattern": "^[0-9]{3}$" },
-          "addressees": { "type": "array", "items": { "type": "integer", "minimum": 1 } }
+          "addressees": { "type": "array", "items": { "type": "integer", "minimum": 1 } },
+          "parcels": { "type": "array", "minItems": 1, "items": { "type": "integer", "minimum": 1 } }
         }
       }
     }

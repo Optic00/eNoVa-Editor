@@ -1,0 +1,18 @@
+{
+  "contract": "enova-difftest/1",
+  "case": "F8_teilentscheidung_unvollstaendig",
+  "fileNumber": "AZ-SYN-F8",
+  "caseworker": "Bürgermeister",
+  "messageId": "2cb263dd-3299-5c38-ba72-d60eae08020a",
+  "createdAt": "2026-12-06T12:00:00+01:00",
+  "decisions": [
+    {
+      "requestIndex": 1,
+      "requestCode": "004",
+      "decisionCode": "005",
+      "parcels": [
+        1
+      ]
+    }
+  ]
+}

@@ -33,6 +33,9 @@ class Entscheidung:
     decision_code: str
     # Rollennummern der Adressaten. None = Regel der Gegenseite (München: alle 057, 072, 088, 168).
     addressees: tuple[int, ...] | None = None
+    # Teilentscheidung: Nummern der Grundstücke (beschreibungDesBetroffenenRechts in Reihenfolge, ab 1).
+    # None = die Entscheidung gilt für alle Grundstücke.
+    parcels: tuple[int, ...] | None = None
 
     def als_json(self) -> dict:
         eintrag = {
@@ -42,6 +45,8 @@ class Entscheidung:
         }
         if self.addressees is not None:
             eintrag["addressees"] = list(self.addressees)
+        if self.parcels is not None:
+            eintrag["parcels"] = list(self.parcels)
         return eintrag
 
 
@@ -59,6 +64,9 @@ class Fall:
     ohne_urkunde: bool = False
     rollennummer_doppelt: bool = False
     weitere_adressaten: bool = False
+    # Ersetzt alle Namen, Anschriften und Grundbuchangaben des Demo-Ersuchens durch fiktive
+    # (Musterstraße 1, 00000 Teststadt). Für neue Fälle; die alten bleiben bytegleich.
+    fiktiv: bool = False
     notiz: str = ""
 
     @property
@@ -70,8 +78,9 @@ class Fall:
         return str(uuid.uuid5(_UUID_NS, "antwort/" + self.id))
 
 
-def E(index: int, frage: str, entscheidung: str, adressaten: tuple[int, ...] | None = None) -> Entscheidung:
-    return Entscheidung(index, frage, entscheidung, adressaten)
+def E(index: int, frage: str, entscheidung: str, adressaten: tuple[int, ...] | None = None,
+      grundstuecke: tuple[int, ...] | None = None) -> Entscheidung:
+    return Entscheidung(index, frage, entscheidung, adressaten, grundstuecke)
 
 
 FAELLE: tuple[Fall, ...] = (
@@ -102,6 +111,14 @@ FAELLE: tuple[Fall, ...] = (
          ("018",), (E(1, "018", "001"),), "REJECTED", ("ADDRESSEE_AMBIGUOUS",), rollennummer_doppelt=True),
     Fall("F7_adressat_unbekannt", "Adressatenreferenz auf nicht vorhandene Rollennummer 9",
          ("018",), (E(1, "018", "001", (3, 9)),), "REJECTED", ("ADDRESSEE_UNKNOWN",)),
+    Fall("T6_teilentscheidung", "004 je Grundstück verschieden (Grundstück 1: 005, Grundstück 2: 031), dazu 018",
+         ("004", "018"),
+         (E(1, "004", "005", grundstuecke=(1,)), E(1, "004", "031", grundstuecke=(2,)), E(2, "018", "001")),
+         "ACCEPTED", fiktiv=True,
+         notiz="Teilentscheidung: je Grundstück eine eigene Sachentscheidung, das Grundstück steht im Hinweis "
+               "(XJustiz 3.6.2 hat keinen Verweis von der Sachentscheidung auf ein Grundstück)."),
+    Fall("F8_teilentscheidung_unvollstaendig", "004 nur für Grundstück 1 entschieden, Grundstück 2 offen",
+         ("004",), (E(1, "004", "005", grundstuecke=(1,)),), "REJECTED", ("PARCEL_SCOPE_INVALID",), fiktiv=True),
 )
 
 BEFUNDCODES = {
@@ -116,6 +133,9 @@ BEFUNDCODES = {
     "SCHEMA_INVALID": "Die Antwort verletzt das XJustiz-Schema.",
     "REQUEST_REPEATED": "Nur München: Fragecode mehrfach, eine Zuordnung je Frage ist nicht möglich.",
     "VERSION_UNSUPPORTED": "Nur München: Die XJustiz-Version wird nicht unterstützt.",
+    "PARCEL_SCOPE_INVALID": "Die Teilentscheidungen zu einer Frage decken die Grundstücke nicht genau einmal ab "
+                            "(fehlendes, doppeltes oder unbekanntes Grundstück).",
+    "REQUEST_UNSUPPORTED": "Das System kennt die Ersuchensart nicht (keine Entscheidungen hinterlegt).",
     "OTHER": "Ablehnung ohne passenden Befundcode.",
 }
 
@@ -180,7 +200,42 @@ def ersuchen_xml(demo: str, fall: Fall) -> str:
         ende += len("</tns:beteiligung>")
         s = s[:ende] + _weitere_beteiligungen() + s[ende:]
 
+    if fall.fiktiv:
+        s = _fiktiv(s)
+
     return s
+
+
+def _fiktiv(s: str) -> str:
+    """Ersetzt Namen, Anschriften und Grundbuchangaben durch fiktive Werte.
+
+    Im Fachteil (betroffene Grundstücke) zählen die Hausnummern ab 1, damit Grundstück 1
+    „Musterstraße 1, 00000 Teststadt“ heißt; in den Grunddaten ab 11.
+    """
+
+    # Kommentare des Demos nennen reale Stellen und Personen; sie tragen keine Fachdaten.
+    s = re.sub(r"<!--.*?-->", "", s, flags=re.S)
+    s = re.sub(r"(<tns:sonstige>)Notar[^<]*(</tns:sonstige>)", r"\1Notariat Teststadt\2", s)
+    s = re.sub(r"(<tns:sonstige>)LH [^<]*(</tns:sonstige>)", r"\1Stadt Teststadt\2", s)
+
+    grenze = s.index("<tns:fachdaten")
+    kopf, fach = s[:grenze], s[grenze:]
+
+    def ersetzen(text: str, erste_hausnummer: int) -> str:
+        nummer = iter(range(erste_hausnummer, erste_hausnummer + 100))
+        text = re.sub(r"(<tns:strasse>)[^<]*(</tns:strasse>)", r"\1Musterstraße\2", text)
+        text = re.sub(r"(<tns:hausnummer>)[^<]*(</tns:hausnummer>)",
+                      lambda m: f"{m.group(1)}{next(nummer)}{m.group(2)}", text)
+        text = re.sub(r"(<tns:postleitzahl>)[^<]*(</tns:postleitzahl>)", r"\g<1>00000\2", text)
+        for element, wert in (("ort", "Teststadt"), ("amtsgericht", "Teststadt"), ("grundbuchbezirk", "Testbezirk")):
+            text = re.sub(rf"(<tns:{element}>)[^<]*(</tns:{element}>)", rf"\g<1>{wert}\2", text)
+        buchstabe = iter("ABCDEFGHIJ")
+        text = re.sub(r"(<tns:vorname>)[^<]*(</tns:vorname>)", r"\1Testvorname\2", text)
+        text = re.sub(r"(<tns:nachname>)[^<]*(</tns:nachname>)",
+                      lambda m: f"{m.group(1)}Person{next(buchstabe)}{m.group(2)}", text)
+        return text
+
+    return ersetzen(kopf, 11) + ersetzen(fach, 1)
 
 
 def _pruefe(anzahl: int, was: str) -> None:

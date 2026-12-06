@@ -55,6 +55,8 @@ python3 -m enova_diff vergleich muenchen=ergebnisse/muenchen muenchen=ergebnisse
 | F5_keine_antwort | keine Entscheidung | `ANSWER_MISSING` |
 | F6_rollennummer_doppelt | Erwerber und Veräußerer mit Rollennummer 3 | `ADDRESSEE_AMBIGUOUS` |
 | F7_adressat_unbekannt | Adressat Rollennummer 9 (gibt es nicht) | `ADDRESSEE_UNKNOWN` |
+| T6_teilentscheidung | 004 je Grundstück (1: 005, 2: 031), dazu 018 mit 001; fiktive Namen und Anschriften | angenommen, eine Sachentscheidung je Grundstück |
+| F8_teilentscheidung_unvollstaendig | 004 nur für Grundstück 1 entschieden | `PARCEL_SCOPE_INVALID` |
 
 Die Fälle sind Abwandlungen des öffentlichen Demo-Ersuchens in `demo-output/` und werden mit
 `python3 -m enova_diff faelle` deterministisch neu erzeugt. Ein Test stellt sicher, dass die

@@ -86,6 +86,20 @@
       "findings": [
         "ADDRESSEE_UNKNOWN"
       ]
+    },
+    {
+      "case": "T6_teilentscheidung",
+      "title": "004 je Grundstück verschieden (Grundstück 1: 005, Grundstück 2: 031), dazu 018",
+      "status": "ACCEPTED",
+      "findings": []
+    },
+    {
+      "case": "F8_teilentscheidung_unvollstaendig",
+      "title": "004 nur für Grundstück 1 entschieden, Grundstück 2 offen",
+      "status": "REJECTED",
+      "findings": [
+        "PARCEL_SCOPE_INVALID"
+      ]
     }
   ],
   "findingCodes": {
@@ -100,6 +114,8 @@
     "SCHEMA_INVALID": "Die Antwort verletzt das XJustiz-Schema.",
     "REQUEST_REPEATED": "Nur München: Fragecode mehrfach, eine Zuordnung je Frage ist nicht möglich.",
     "VERSION_UNSUPPORTED": "Nur München: Die XJustiz-Version wird nicht unterstützt.",
+    "PARCEL_SCOPE_INVALID": "Die Teilentscheidungen zu einer Frage decken die Grundstücke nicht genau einmal ab (fehlendes, doppeltes oder unbekanntes Grundstück).",
+    "REQUEST_UNSUPPORTED": "Das System kennt die Ersuchensart nicht (keine Entscheidungen hinterlegt).",
     "OTHER": "Ablehnung ohne passenden Befundcode."
   }
 }

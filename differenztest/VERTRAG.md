@@ -36,6 +36,14 @@ Vergleich kennt nur diese Dateien, nicht das System dahinter.
 - `requestIndex` ist die Position der Frage im Ersuchen, ab 1. Sie ist führend.
   `requestCode` ist nur zur Kontrolle dabei: Passt er nicht zur Frage an dieser
   Position, ist das ein Befund (`ANSWER_MISMATCH`), keine Umdeutung.
+- `parcels` (optional) macht eine Entscheidung zur Teilentscheidung: Sie gilt nur für die
+  genannten Grundstücke, gezählt als `beschreibungDesBetroffenenRechts` in der Reihenfolge des
+  Ersuchens, ab 1. Mehrere Einträge mit derselben `requestIndex` beantworten dieselbe Frage je
+  Grundstück; zusammen müssen sie jedes Grundstück genau einmal abdecken, sonst
+  `PARCEL_SCOPE_INVALID`. XJustiz 3.6.2 hat keinen Verweis von einer Sachentscheidung auf ein
+  Grundstück: Die Antwort enthält je Eintrag eine eigene Sachentscheidung, und ihr
+  `hinweise_sonstige` nennt die Grundstücke in der Form `gilt für Grundstück 1: …` (auch
+  `Gilt für: Grundstück 1: …`). Fehlt das Feld, gilt die Entscheidung für alle Grundstücke.
 - `addressees` (optional) sind Rollennummern aus dem Ersuchen. Fehlt das Feld, gilt
   die Adressatenregel des Systems. Zum Vergleich mit München: alle Rollen mit den
   Codes 057, 072, 088 und 168.
@@ -95,6 +103,8 @@ Vergleich mit Rückgabewert 2 ab, statt still falsch zu zählen.
 | `SCHEMA_INVALID` | Die Antwort verletzt das XJustiz-Schema. |
 | `REQUEST_REPEATED` | Nur München: Fragecode mehrfach, Zuordnung je Frage nicht möglich. |
 | `VERSION_UNSUPPORTED` | Nur München: XJustiz-Version nicht unterstützt. |
+| `PARCEL_SCOPE_INVALID` | Die Teilentscheidungen zu einer Frage decken die Grundstücke nicht genau einmal ab (fehlend, doppelt, unbekannt oder neben einer Entscheidung für alle). |
+| `REQUEST_UNSUPPORTED` | Das System kennt die Ersuchensart nicht (für sie sind keine Entscheidungen hinterlegt). |
 | `OTHER` | Ablehnung ohne passenden Code; `message` sagt mehr. |
 
 ## 3. Was verglichen wird
@@ -107,8 +117,10 @@ Aus jeder `antwort.xml` bildet der Test eine Fachprojektion
 - Nachrichtentyp und `xjustizVersion`
 - Bezug: `fremdeNachrichtenID` (muss die `eigeneNachrichtenID` des Ersuchens sein) und Aktenzeichen des Empfängers
 - `verfahrensnummer`, Urkunde (`urNr`, `urkundsdatum`)
-- Entscheidungen in Reihenfolge: Code, `listVersionID` und Adressaten. Adressaten werden über die
+- Entscheidungen in Reihenfolge: Code, `listVersionID`, Adressaten und Grundstücke. Adressaten werden über die
   Rollennummer zu Rollencode und Name aufgelöst, damit eine andere Nummerierung nicht als Unterschied zählt.
+  Die Grundstücke einer Teilentscheidung sind die Nummern hinter „gilt für“ im Hinweis (`Grundstück N:`);
+  ohne solche Angabe gilt die Entscheidung für alle. Gegen das Soll werden sie mit `parcels` der Auswahl verglichen.
 - betroffene Flurstücke (Gemarkung, Zähler, Nenner)
 
 **Nur berichtet:** Beteiligte insgesamt (München ergänzt etwa die Sachbearbeitung als Rolle 212),

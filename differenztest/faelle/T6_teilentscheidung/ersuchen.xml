@@ -1,0 +1,305 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<tns:nachricht.enova.entscheidung.2900003 xmlns:tns="http://www.xjustiz.de" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<tns:nachrichtenkopf xjustizVersion="3.6.2"> 
+		<tns:erstellungszeitpunkt>2026-08-13T14:40:13+02:00</tns:erstellungszeitpunkt>
+		<tns:absender>
+			<tns:informationen>
+				<tns:auswahl_kommunikationspartner>
+					<tns:sonstige>Notariat Teststadt</tns:sonstige>
+				</tns:auswahl_kommunikationspartner>
+				<tns:auswahl_verweisGrunddaten>
+					<tns:ref.rollennummer>
+						<tns:ref.rollennummer>1</tns:ref.rollennummer>
+					</tns:ref.rollennummer>
+					
+				</tns:auswahl_verweisGrunddaten>
+			</tns:informationen>
+			<tns:aktenzeichen>UVZ-4697</tns:aktenzeichen>
+			<tns:eigeneNachrichtenID>4b9edec5-e162-5eea-9f98-fe22bbf87c59</tns:eigeneNachrichtenID>
+		</tns:absender>
+		<tns:empfaenger>
+			<tns:informationen>
+				<tns:auswahl_kommunikationspartner>
+					<tns:sonstige>Stadt Teststadt</tns:sonstige>
+				</tns:auswahl_kommunikationspartner>
+			</tns:informationen>
+			<tns:auswahl_aktenzeichen>
+				<tns:aktenzeichen.unbekannt>true</tns:aktenzeichen.unbekannt>
+			</tns:auswahl_aktenzeichen>
+		</tns:empfaenger>
+		<tns:herstellerinformation>
+			<tns:nameDesProdukts>XNP-XNotar-eNoVA</tns:nameDesProdukts>
+			<tns:herstellerDesProdukts>Bundesnotarkammer KdöR</tns:herstellerDesProdukts>
+			<tns:version>1.50.3</tns:version>
+		</tns:herstellerinformation>
+	</tns:nachrichtenkopf>
+	<tns:grunddaten>
+		<tns:verfahrensdaten>
+			<tns:verfahrensnummer>100000019136</tns:verfahrensnummer>
+			<tns:instanzdaten>
+				<tns:auswahl_instanzbehoerde> 
+					<tns:sonstige>Stadt Teststadt</tns:sonstige>
+				</tns:auswahl_instanzbehoerde>
+				<tns:verfahrensgegenstand>
+					<tns:gegenstand>Ersuchen Genehmigung GrdstVG; 100000019136</tns:gegenstand>
+				</tns:verfahrensgegenstand>
+			</tns:instanzdaten>
+			
+			<tns:beteiligung>
+				<tns:rolle>
+					<tns:rollennummer>1</tns:rollennummer>
+					<tns:rollenbezeichnung listVersionID="3.5"> 
+						<code>208</code> 
+					</tns:rollenbezeichnung>
+				</tns:rolle>  
+				<tns:rolle>
+					<tns:rollennummer>2</tns:rollennummer>
+					<tns:rollenbezeichnung listVersionID="3.5">
+						<code>215</code>
+					</tns:rollenbezeichnung>
+				</tns:rolle>
+				<tns:beteiligter>
+					<tns:beteiligtennummer>1</tns:beteiligtennummer>
+					<tns:auswahl_beteiligter>
+						<tns:natuerlichePerson>
+							<tns:vollerName> 
+								<tns:vorname>Testvorname</tns:vorname>
+								<tns:titel>Dr.</tns:titel>
+								<tns:nachname>PersonA</tns:nachname>
+							</tns:vollerName>
+							<tns:anschrift>
+								<tns:anschriftstyp listVersionID="3.0">
+									<code>003</code>
+								</tns:anschriftstyp>
+								<tns:strasse>Musterstraße</tns:strasse>
+								<tns:hausnummer>11</tns:hausnummer>
+								<tns:postleitzahl>00000</tns:postleitzahl>
+								<tns:ort>Teststadt</tns:ort>
+							</tns:anschrift>
+							<tns:telekommunikation>
+								<tns:telekommunikationsart listVersionID="2.3">
+									<code>007</code>
+								</tns:telekommunikationsart>
+								<tns:verbindung>030 - 1231239321</tns:verbindung>
+							</tns:telekommunikation>
+						</tns:natuerlichePerson>
+					</tns:auswahl_beteiligter>
+				</tns:beteiligter>
+			</tns:beteiligung>
+			<tns:beteiligung>
+				<tns:rolle>
+					<tns:rollennummer>3</tns:rollennummer>
+					<tns:rollenbezeichnung listVersionID="3.5"> 
+						<code>168</code>
+					</tns:rollenbezeichnung>
+				</tns:rolle>
+				<tns:beteiligter>
+					<tns:beteiligtennummer>2</tns:beteiligtennummer>
+					<tns:auswahl_beteiligter>
+						<tns:natuerlichePerson>
+							<tns:vollerName>
+								<tns:vorname>Testvorname</tns:vorname>
+								<tns:nachname>PersonB</tns:nachname>
+							</tns:vollerName>
+							<tns:geburt>
+								<tns:geburtsdatum>1965-08-13</tns:geburtsdatum>
+							</tns:geburt>
+							<tns:anschrift>
+								<tns:anschriftstyp listVersionID="3.0">
+									<code>017</code>
+								</tns:anschriftstyp>
+								<tns:anschriftenzusatz>Rückgebäude</tns:anschriftenzusatz>
+								<tns:strasse>Musterstraße</tns:strasse>
+								<tns:hausnummer>12</tns:hausnummer>
+								<tns:postleitzahl>00000</tns:postleitzahl>
+								<tns:ort>Teststadt</tns:ort>
+								<tns:staat listVersionID="6.1">
+									<code>000</code>
+								</tns:staat>
+							</tns:anschrift>
+						</tns:natuerlichePerson>
+					</tns:auswahl_beteiligter>
+				</tns:beteiligter>
+			</tns:beteiligung>
+			<tns:beteiligung>
+				<tns:rolle>
+					<tns:rollennummer>4</tns:rollennummer>
+					<tns:rollenbezeichnung listVersionID="3.5">
+						<code>072</code> 
+					</tns:rollenbezeichnung>
+				</tns:rolle>
+				<tns:beteiligter>
+					<tns:beteiligtennummer>3</tns:beteiligtennummer>
+					<tns:auswahl_beteiligter>
+						<tns:natuerlichePerson>
+							<tns:vollerName>
+								<tns:vorname>Testvorname</tns:vorname>
+								<tns:nachname>PersonC</tns:nachname>
+							</tns:vollerName>
+							<tns:geburt>
+								<tns:geburtsdatum>1978-09-28</tns:geburtsdatum>
+							</tns:geburt>
+							<tns:anschrift>
+								<tns:anschriftstyp listVersionID="3.0">
+									<code>017</code>
+								</tns:anschriftstyp>
+								<tns:strasse>Musterstraße</tns:strasse>
+								<tns:hausnummer>13</tns:hausnummer>
+								<tns:postleitzahl>00000</tns:postleitzahl>
+								<tns:ort>Teststadt</tns:ort>
+								<tns:staat listVersionID="6.1">
+									<code>151</code>
+								</tns:staat>
+							</tns:anschrift>
+						</tns:natuerlichePerson>
+					</tns:auswahl_beteiligter>
+				</tns:beteiligter>
+			</tns:beteiligung>
+		</tns:verfahrensdaten>
+	</tns:grunddaten>
+	<tns:schriftgutobjekte>
+		<tns:dokument>
+			<tns:identifikation>
+				<tns:id>5e2e5487-93f2-41aa-b760-2fccc975b888</tns:id>
+				<tns:nummerImUebergeordnetenContainer>1</tns:nummerImUebergeordnetenContainer>
+			</tns:identifikation>
+			<tns:xjustiz.fachspezifischeDaten>
+				<tns:dokumentklasse listVersionID="1.3">
+					<code>015</code> 
+				</tns:dokumentklasse>
+				<tns:dokumententyp listVersionID="4.1">
+					<code>102</code>
+				</tns:dokumententyp>
+				<tns:datei>
+					<tns:dateiname>4_e_USL_Urkunde_5e2e5487-93f2-41aa-b760-2fccc975b888.pdf</tns:dateiname>
+					<tns:bestandteil listVersionID="2.5">
+						<code>001</code>
+					</tns:bestandteil>
+				</tns:datei>
+				<tns:datei>
+					<tns:dateiname>4_e_USL_Urkunde_5e2e5487-93f2-41aa-b760-2fccc975b888.pdf.pkcs7</tns:dateiname>
+					<tns:bestandteil listVersionID="2.5">
+						<code>003</code>
+					</tns:bestandteil>
+					<tns:dateiname.bezugsdatei>4_e_USL_Urkunde_5e2e5487-93f2-41aa-b760-2fccc975b888.pdf</tns:dateiname.bezugsdatei>
+				</tns:datei>
+			</tns:xjustiz.fachspezifischeDaten>
+		</tns:dokument>
+	</tns:schriftgutobjekte>
+	<tns:fachdaten>
+		<tns:auswahl_GegenstandDerNachricht><tns:ersuchenSachentscheidung><tns:ersuchenSachentscheidung listVersionID="1.1"><code>004</code></tns:ersuchenSachentscheidung></tns:ersuchenSachentscheidung><tns:ersuchenSachentscheidung><tns:ersuchenSachentscheidung listVersionID="1.1"><code>018</code></tns:ersuchenSachentscheidung></tns:ersuchenSachentscheidung></tns:auswahl_GegenstandDerNachricht>
+		<tns:datenDerUrkunde>
+			<tns:urNr>4697</tns:urNr>
+			<tns:urkundsdatum>2026-08-13</tns:urkundsdatum>
+			<tns:urkundsperson>
+				<tns:ref.rollennummer>1</tns:ref.rollennummer>
+				
+			</tns:urkundsperson>
+		</tns:datenDerUrkunde>
+		<tns:beschreibungDesBetroffenenRechts> 
+			<tns:buchungsstelle> 
+				<tns:lfdNummer>3</tns:lfdNummer>
+				<tns:auswahl_buchungsstelle>
+					<tns:grundstueck>
+						<tns:flurstuecke>
+							<tns:identifikationFlurstueck>
+								<tns:gemarkungsschluessel>8694</tns:gemarkungsschluessel>
+								<tns:flurstuecksnummer>
+									<tns:zaehler>306</tns:zaehler>
+									<tns:nenner>46</tns:nenner>
+								</tns:flurstuecksnummer>
+							</tns:identifikationFlurstueck>  
+							<tns:wirtschaftsart listVersionID="1.0">
+								<code>001</code> 
+							</tns:wirtschaftsart>
+							<tns:groesse>357</tns:groesse>
+						</tns:flurstuecke>
+					</tns:grundstueck>
+				</tns:auswahl_buchungsstelle>
+			</tns:buchungsstelle>
+			<tns:anschrift>
+				<tns:strasse>Musterstraße</tns:strasse>
+				<tns:hausnummer>1</tns:hausnummer>
+				<tns:postleitzahl>00000</tns:postleitzahl>
+				<tns:ort>Teststadt</tns:ort>
+				<tns:auswahl_bundesland>
+					<tns:bundesland.BRD listVersionID="2010-04-01">
+						<code>09</code>
+					</tns:bundesland.BRD>
+				</tns:auswahl_bundesland>
+			</tns:anschrift>
+			<tns:weitereAngabenZumGrundstueck> 
+				<tns:grundstuecksart listVersionID="1.1">
+					<code>003</code>
+				</tns:grundstuecksart>
+			</tns:weitereAngabenZumGrundstueck>
+			<tns:grundbuchart listVersionID="1.0">
+				<code>009</code>
+			</tns:grundbuchart>
+			<tns:bundeslandfremdesGrundbuchblatt>
+				<tns:amtsgericht>Teststadt</tns:amtsgericht>
+				<tns:grundbuchbezirk>Testbezirk</tns:grundbuchbezirk>
+				<tns:grundbuchblatt>1714</tns:grundbuchblatt>
+			</tns:bundeslandfremdesGrundbuchblatt>
+		</tns:beschreibungDesBetroffenenRechts>
+		<tns:beschreibungDesBetroffenenRechts> 
+			<tns:buchungsstelle>
+				<tns:lfdNummer>4</tns:lfdNummer>
+				<tns:auswahl_buchungsstelle>
+					<tns:grundstueck>
+						<tns:flurstuecke>
+							<tns:identifikationFlurstueck>
+								<tns:gemarkungsschluessel>8685</tns:gemarkungsschluessel>
+								<tns:flurstuecksnummer>
+									<tns:zaehler>306</tns:zaehler>
+									<tns:nenner>46</tns:nenner>
+								</tns:flurstuecksnummer>
+							</tns:identifikationFlurstueck>  
+							<tns:wirtschaftsart listVersionID="1.0">
+								<code>001</code> 
+							</tns:wirtschaftsart>
+							<tns:groesse>359</tns:groesse>
+						</tns:flurstuecke>
+						<tns:flurstuecke>
+							<tns:identifikationFlurstueck>
+								<tns:gemarkungsschluessel>8685</tns:gemarkungsschluessel>
+								<tns:flurstuecksnummer>
+									<tns:zaehler>307</tns:zaehler>
+								</tns:flurstuecksnummer>
+							</tns:identifikationFlurstueck>  
+							<tns:wirtschaftsart listVersionID="1.0">
+								<code>006</code> 
+							</tns:wirtschaftsart>
+							<tns:groesse>776</tns:groesse>
+						</tns:flurstuecke>
+					</tns:grundstueck>
+				</tns:auswahl_buchungsstelle>
+			</tns:buchungsstelle>
+			<tns:anschrift>
+				<tns:strasse>Musterstraße</tns:strasse>
+				<tns:hausnummer>2</tns:hausnummer>
+				<tns:postleitzahl>00000</tns:postleitzahl>
+				<tns:ort>Teststadt</tns:ort>
+				<tns:auswahl_bundesland>
+					<tns:bundesland.BRD listVersionID="2010-04-01">
+						<code>09</code>
+					</tns:bundesland.BRD>
+				</tns:auswahl_bundesland>
+			</tns:anschrift>
+			<tns:weitereAngabenZumGrundstueck> 
+				<tns:grundstuecksart listVersionID="1.1">
+					<code>002</code>
+				</tns:grundstuecksart>
+			</tns:weitereAngabenZumGrundstueck>
+			<tns:grundbuchart listVersionID="1.0">
+				<code>009</code>
+			</tns:grundbuchart>
+			<tns:bundeslandfremdesGrundbuchblatt>
+				<tns:amtsgericht>Teststadt</tns:amtsgericht>
+				<tns:grundbuchbezirk>Testbezirk</tns:grundbuchbezirk>
+				<tns:grundbuchblatt>1715</tns:grundbuchblatt>
+			</tns:bundeslandfremdesGrundbuchblatt>
+		</tns:beschreibungDesBetroffenenRechts>
+		
+	</tns:fachdaten>
+</tns:nachricht.enova.entscheidung.2900003>
