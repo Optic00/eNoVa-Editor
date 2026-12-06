@@ -54,6 +54,10 @@ public final class EnovaCli implements Runnable {
             description = "Gibt bei Fehlern zusätzlich die technischen Details aus.")
     private boolean stackTrace;
 
+    @Option(names = "--json", scope = ScopeType.INHERIT,
+            description = "Gibt das Ergebnis als ein JSON-Objekt auf der Standardausgabe aus, auch bei Fehlern.")
+    private boolean json;
+
     private EnovaCli(EditorFactory editorFactory) {
         this.editorFactory = editorFactory;
     }
@@ -79,11 +83,22 @@ public final class EnovaCli implements Runnable {
                 .setOut(out)
                 .setErr(err)
                 .setExecutionExceptionHandler((exception, failedCommand, parseResult) -> {
-                    ProblemPrinter.print(err, exception, cli.stackTrace);
+                    if (cli.json) {
+                        out.println(Json.write(JsonResults.failure(failedCommand.getCommandName(), exception)));
+
+                        if (cli.stackTrace) {
+                            exception.printStackTrace(err);
+                        }
+                    } else {
+                        ProblemPrinter.print(err, exception, cli.stackTrace);
+                    }
 
                     if (exception instanceof SplitWriteException partiallySaved) {
-                        // Die Ursache nennt, an welcher Datei das Speichern gescheitert ist.
-                        ProblemPrinter.print(err, partiallySaved.getCause(), false);
+                        if (!cli.json) {
+                            // Die Ursache nennt, an welcher Datei das Speichern gescheitert ist.
+                            ProblemPrinter.print(err, partiallySaved.getCause(), false);
+                        }
+
                         return ExitCodes.PARTIAL;
                     }
 
@@ -118,6 +133,14 @@ public final class EnovaCli implements Runnable {
 
     boolean stackTrace() {
         return stackTrace;
+    }
+
+    boolean json() {
+        return json;
+    }
+
+    void printJson(Object result) {
+        out().println(Json.write(result));
     }
 
     void printValidation(String subject, ValidationReport validation) {

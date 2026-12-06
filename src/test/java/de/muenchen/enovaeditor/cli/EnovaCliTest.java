@@ -329,6 +329,125 @@ class EnovaCliTest {
     }
 
     @Test
+    void checkAsJsonListsRequestsAndTheirAllowedDecisions() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+        Path preview = work.resolve("xjustiz_nachricht-Test2-" + TestHome.TIMESTAMP + ".htm");
+
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--preview", "--json"));
+
+        assertSingleJsonObject();
+        assertTrue(out.startsWith("{\"command\":\"check\",\"status\":\"ok\",\"file\":" + json(input)), out);
+        assertTrue(out.contains("\"flurstueckCount\":3,\"splittable\":true,"
+                + "\"split\":{\"fileCount\":4,\"weitereRechteCount\":5}"), out);
+        assertTrue(out.contains("\"preview\":" + json(preview)), out);
+        assertTrue(out.contains("\"requests\":[{\"code\":\""), out);
+        assertTrue(out.contains("\"allowedDecisions\":[{\"code\":\""), out);
+        assertTrue(out.contains("\"validation\":{\"status\":\"NOT_CHECKED\",\"findings\":[],\"problem\":null}"), out);
+        assertEquals("", err);
+        assertTrue(Files.exists(preview));
+    }
+
+    @Test
+    void checkAsJsonCarriesTheFindingsOfAValidator() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        factory = () -> EnovaEditor.load(home, TestHome.CLOCK).withValidators(List.of(
+                (document, kind) -> List.of(new ValidationFinding("Element \"x\" fehlt", 12, 4))));
+
+        assertEquals(ExitCodes.OK, run("--json", "check", input.toString()));
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("\"preview\":null"), out);
+        assertTrue(out.contains("\"validation\":{\"status\":\"INVALID\",\"findings\":"
+                + "[{\"message\":\"Element \\\"x\\\" fehlt\",\"line\":12,\"column\":4}]"), out);
+    }
+
+    @Test
+    void errorsAsJsonGoToStandardOutputWithTheSameExitCode() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Path missing = home.applicationDirectory().resolve("sender-config.xml");
+        Files.delete(missing);
+
+        assertEquals(ExitCodes.FAILED, run("check", input.toString(), "--json"));
+
+        assertSingleJsonObject();
+        assertTrue(out.startsWith("{\"command\":\"check\",\"status\":\"failed\",\"error\":{\"message\":"
+                + "\"Die Datei \\\"sender-config.xml\\\" wurde nicht gefunden.\""), out);
+        assertTrue(out.contains("{\"label\":\"Datei\",\"value\":" + json(missing) + "}"), out);
+        assertEquals("", err);
+    }
+
+    @Test
+    void answerAsJsonNamesTheWrittenFiles() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Path xml = work.resolve(ANSWER_BASE + ".xml");
+        Path html = work.resolve(ANSWER_BASE + ".htm");
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--json",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertSingleJsonObject();
+        assertTrue(out.startsWith("{\"command\":\"answer\",\"status\":\"ok\",\"file\":" + json(input)
+                + ",\"answer\":" + json(xml) + ",\"html\":" + json(html) + ",\"validation\":{"), out);
+        assertEquals("", err);
+        assertTrue(Files.exists(xml));
+        assertTrue(Files.exists(html));
+    }
+
+    @Test
+    void answerAsJsonWithFailedHtmlViewIsAPartialSuccess() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Files.delete(home.applicationDirectory().resolve("Output.htm"));
+
+        assertEquals(ExitCodes.PARTIAL, run("answer", input.toString(), "--json",
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("\"status\":\"partial\""), out);
+        assertTrue(out.contains("\"answer\":" + json(work.resolve(ANSWER_BASE + ".xml")) + ",\"html\":null"), out);
+        assertTrue(out.contains("\"error\":{\"message\":\"Die Datei \\\"Output.htm\\\" wurde nicht gefunden.\""), out);
+        assertEquals("", err);
+    }
+
+    @Test
+    void splitAsJsonListsTheNumberedFiles() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+
+        assertEquals(ExitCodes.OK, run("split", input.toString(), "--json"));
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("\"dryRun\":false,\"flurstueckCount\":3,\"weitereRechteCount\":5,\"fileCount\":4,"
+                + "\"files\":[" + json(work.resolve(SPLIT_BASE + "-01.xml")) + ","), out);
+        assertTrue(Files.exists(work.resolve(SPLIT_BASE + "-04.xml")));
+    }
+
+    @Test
+    void splitDryRunAsJsonWritesNothing() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+
+        assertEquals(ExitCodes.OK, run("split", input.toString(), "--dry-run", "--json"));
+
+        assertTrue(out.contains("\"dryRun\":true,"), out);
+        assertTrue(out.contains("\"fileCount\":4,\"files\":[]}"), out);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void splitAsJsonThatStopsHalfwayNamesTheSavedFiles() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+        Files.writeString(work.resolve(SPLIT_BASE + "-02.xml"), "belegt");
+
+        assertEquals(ExitCodes.PARTIAL, run("split", input.toString(), "--json"));
+
+        assertSingleJsonObject();
+        assertTrue(out.startsWith("{\"command\":\"split\",\"status\":\"partial\",\"files\":["
+                + json(work.resolve(SPLIT_BASE + "-01.xml")) + "],\"error\":{\"message\":"), out);
+        assertTrue(out.contains("weil die Zieldatei bereits existiert"), out);
+        assertEquals("", err);
+    }
+
+    @Test
     void relativePathsAreResolvedAgainstTheWorkingDirectory() {
         assertEquals(ExitCodes.FAILED, run("check", "gibt-es-nicht.xml"));
 
@@ -345,6 +464,18 @@ class EnovaCliTest {
         err = errWriter.toString();
 
         return exitCode;
+    }
+
+    /** Die JSON-Ausgabe ist genau eine Zeile mit einem Objekt, damit sie sich zeilenweise lesen lässt. */
+    private void assertSingleJsonObject() {
+        String line = out.strip();
+
+        assertTrue(line.startsWith("{") && line.endsWith("}"), out);
+        assertFalse(line.contains("\n"), out);
+    }
+
+    private static String json(Path path) {
+        return Json.write(path.toString());
     }
 
     private List<Path> filesInWork() throws Exception {

@@ -12,6 +12,10 @@ import picocli.CommandLine.ParentCommand;
 
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 
@@ -42,6 +46,11 @@ final class CheckCommand implements Callable<Integer> {
         Path input = file.toAbsolutePath().normalize();
 
         OpenedMessage message = editor.open(input);
+
+        if (cli.json()) {
+            cli.printJson(json(editor, input, message));
+            return ExitCodes.OK;
+        }
 
         out.println("Datei: " + input);
         out.println("Flurstücke: " + message.flurstueckCount());
@@ -74,5 +83,49 @@ final class CheckCommand implements Callable<Integer> {
         cli.printValidation("der Nachricht", message.validation());
 
         return ExitCodes.OK;
+    }
+
+    private Map<String, Object> json(EnovaEditor editor, Path input, OpenedMessage message) throws Exception {
+        Map<String, Object> result = JsonResults.result("check", JsonResults.OK);
+        result.put("file", input.toString());
+        result.put("flurstueckCount", message.flurstueckCount());
+        result.put("splittable", message.canBeSplit());
+
+        if (message.canBeSplit()) {
+            SplitPlan plan = editor.planSplit(message);
+
+            Map<String, Object> split = new LinkedHashMap<>();
+            split.put("fileCount", plan.fileCount());
+            split.put("weitereRechteCount", plan.weitereRechteCount());
+            result.put("split", split);
+        } else {
+            result.put("split", null);
+        }
+
+        result.put("preview", preview ? editor.writePreview(message).toString() : null);
+
+        List<Object> requests = new ArrayList<>();
+
+        for (Request request : editor.requests(message)) {
+            List<Object> allowedDecisions = new ArrayList<>();
+
+            for (CodelistEntry decision : request.allowedDecisions()) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("code", decision.code());
+                entry.put("label", decision.value());
+                allowedDecisions.add(entry);
+            }
+
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("code", request.code());
+            entry.put("label", request.label());
+            entry.put("allowedDecisions", allowedDecisions);
+            requests.add(entry);
+        }
+
+        result.put("requests", requests);
+        result.put("validation", JsonResults.validation(message.validation()));
+
+        return result;
     }
 }

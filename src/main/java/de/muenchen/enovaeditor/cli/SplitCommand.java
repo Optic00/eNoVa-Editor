@@ -10,6 +10,8 @@ import picocli.CommandLine.ParentCommand;
 
 import java.io.PrintWriter;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 
 @Command(
@@ -40,6 +42,19 @@ final class SplitCommand implements Callable<Integer> {
 
         OpenedMessage message = editor.open(file.toAbsolutePath().normalize());
         SplitPlan plan = editor.planSplit(message);
+
+        if (cli.json()) {
+            Map<String, Object> result = JsonResults.result("split", JsonResults.OK);
+            result.put("file", message.path().toString());
+            result.put("dryRun", dryRun);
+            result.put("flurstueckCount", plan.flurstueckCount());
+            result.put("weitereRechteCount", plan.weitereRechteCount());
+            result.put("fileCount", plan.fileCount());
+            result.put("files", dryRun ? List.of() : JsonResults.paths(editor.split(message, plan)));
+
+            cli.printJson(result);
+            return ExitCodes.OK;
+        }
 
         out.println("Die XML-Datei enthält " + plan.flurstueckCount() + " Flurstücke.");
 

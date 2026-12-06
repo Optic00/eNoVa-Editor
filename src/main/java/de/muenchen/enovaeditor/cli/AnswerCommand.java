@@ -18,6 +18,7 @@ import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.stream.Collectors;
 
@@ -81,6 +82,10 @@ final class AnswerCommand implements Callable<Integer> {
                 choices
         ));
 
+        if (cli.json()) {
+            return printJson(editor, message, answer);
+        }
+
         out.println("Antwort: " + answer.xmlPath());
         cli.printValidation("der Antwort", answer.validation());
 
@@ -99,6 +104,36 @@ final class AnswerCommand implements Callable<Integer> {
         }
 
         return ExitCodes.OK;
+    }
+
+    private int printJson(EnovaEditor editor, OpenedMessage message, SavedAnswer answer) {
+        Path html = null;
+        AppException htmlProblem = null;
+
+        if (!noHtml) {
+            try {
+                html = editor.writeAnswerPreview(answer);
+            } catch (AppException exception) {
+                htmlProblem = exception;
+            }
+        }
+
+        Map<String, Object> result = JsonResults.result(
+                "answer",
+                htmlProblem == null ? JsonResults.OK : JsonResults.PARTIAL
+        );
+        result.put("file", message.path().toString());
+        result.put("answer", answer.xmlPath().toString());
+        result.put("html", html == null ? null : html.toString());
+        result.put("validation", JsonResults.validation(answer.validation()));
+
+        if (htmlProblem != null) {
+            result.put("error", JsonResults.error(htmlProblem));
+        }
+
+        cli.printJson(result);
+
+        return htmlProblem == null ? ExitCodes.OK : ExitCodes.PARTIAL;
     }
 
     private List<DecisionChoice> parseDecisions() throws AppException {
