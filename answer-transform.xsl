@@ -134,8 +134,20 @@
 
         <xsl:copy>
 
-            <!-- Übernimmt Attribute und alle Kindelemente vor der Herstellerinformation, ohne die alte Herstellerinformation -->
-            <xsl:apply-templates select="@* | (node() except $trailingNodes)[not(self::tns:herstellerinformation)]"/>
+            <xsl:apply-templates select="@*"/>
+
+            <!-- Ergänzt den Erstellungszeitpunkt, wenn das Ersuchen keinen enthält (laut Schema das erste Kindelement) -->
+            <xsl:if test="not(tns:erstellungszeitpunkt)">
+                <xsl:if test="$includeEnovaComments">
+                    <xsl:comment>eNoVA: Erstellungszeitpunkt wurde ergänzt, weil das Ersuchen keinen enthält</xsl:comment>
+                </xsl:if>
+                <tns:erstellungszeitpunkt>
+                    <xsl:value-of select="$createdAt"/>
+                </tns:erstellungszeitpunkt>
+            </xsl:if>
+
+            <!-- Übernimmt alle Kindelemente vor der Herstellerinformation, ohne die alte Herstellerinformation -->
+            <xsl:apply-templates select="(node() except $trailingNodes)[not(self::tns:herstellerinformation)]"/>
 
             <!-- Fügt die Herstellerinformationen der Anwendung an ihrer Schemaposition ein -->
             <xsl:call-template name="manufacturerInfo"/>
@@ -266,12 +278,15 @@
             </xsl:choose>
 			
 			<!-- Übernimmt die Nachrichten-ID des ursprünglichen Absenders in die Empfängerstruktur -->
-            <xsl:if test="$includeEnovaComments">
-                <xsl:comment>eNoVA: Nachrichten-ID wurde aus der eigenenNachrichtenID des ursprünglichen Absenders übernommen</xsl:comment>
+            <!-- Ohne (oder mit leerer) ID im Ersuchen entfällt das optionale Element; leer lehnt das Schema es ab -->
+            <xsl:if test="normalize-space(../tns:absender/tns:eigeneNachrichtenID) != ''">
+                <xsl:if test="$includeEnovaComments">
+                    <xsl:comment>eNoVA: Nachrichten-ID wurde aus der eigenenNachrichtenID des ursprünglichen Absenders übernommen</xsl:comment>
+                </xsl:if>
+                <tns:fremdeNachrichtenID>
+                    <xsl:value-of select="normalize-space(../tns:absender/tns:eigeneNachrichtenID)"/>
+                </tns:fremdeNachrichtenID>
             </xsl:if>
-            <tns:fremdeNachrichtenID>
-                    <xsl:value-of select="../tns:absender/tns:eigeneNachrichtenID"/>
-            </tns:fremdeNachrichtenID>
         </xsl:copy>
     </xsl:template>
 

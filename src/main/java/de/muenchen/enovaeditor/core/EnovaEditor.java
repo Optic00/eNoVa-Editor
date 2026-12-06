@@ -20,6 +20,7 @@ import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
 import org.w3c.dom.Node;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.OffsetDateTime;
@@ -220,11 +221,21 @@ public final class EnovaEditor {
         Document answerDocument = answerTransformer.transform(message.document(), parameters);
 
         requireMessageId(answerDocument, messageId);
+        requireCreatedAt(answerDocument, parameters.createdAt());
 
         OutputPathUtil.OutputPaths outputPaths =
                 OutputPathUtil.createOutputPaths(message.path(), "Output", clock);
 
         xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
+
+        // Scheitert ein Schritt nach dem Schreiben, bleibt keine Datei zurück: Ein Fehler heißt „nichts gespeichert“.
+        String sha256;
+        try {
+            sha256 = FileHashes.sha256(outputPaths.xmlPath());
+        } catch (AppException | RuntimeException exception) {
+            deleteQuietly(outputPaths.xmlPath(), exception);
+            throw exception;
+        }
 
         return new SavedAnswer(
                 answerDocument,
@@ -233,7 +244,7 @@ public final class EnovaEditor {
                 validate(answerDocument, MessageKind.ANSWER),
                 messageId,
                 createdAt,
-                FileHashes.sha256(outputPaths.xmlPath())
+                sha256
         );
     }
 
@@ -467,5 +478,29 @@ public final class EnovaEditor {
                 "Die Nachrichten-ID konnte nicht in die Antwort übernommen werden.",
                 List.of(new ErrorDetail("Nachrichten-ID", messageId))
         );
+    }
+
+    // Wie die Nachrichten-ID muss auch der gemeldete Erstellungszeitpunkt in der Antwort stehen.
+    private static void requireCreatedAt(Document answer, String createdAt) throws AppException {
+        var times = answer.getElementsByTagNameNS("http://www.xjustiz.de", "erstellungszeitpunkt");
+
+        for (int i = 0; i < times.getLength(); i++) {
+            if (createdAt.equals(times.item(i).getTextContent().strip())) {
+                return;
+            }
+        }
+
+        throw new AppException(
+                "Der Erstellungszeitpunkt konnte nicht in die Antwort übernommen werden.",
+                List.of(new ErrorDetail("Erstellungszeitpunkt", createdAt))
+        );
+    }
+
+    private static void deleteQuietly(Path file, Exception cause) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (java.io.IOException exception) {
+            cause.addSuppressed(exception);
+        }
     }
 }
