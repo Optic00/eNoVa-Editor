@@ -1,29 +1,26 @@
 package de.muenchen.enovaeditor;
 
 import de.muenchen.enovaeditor.browser.BrowserOpener;
-import de.muenchen.enovaeditor.codelist.CodelistConfig;
-import de.muenchen.enovaeditor.codelist.CodelistDefinition;
 import de.muenchen.enovaeditor.codelist.CodelistEntry;
-import de.muenchen.enovaeditor.codelist.GenericodeReader;
-import de.muenchen.enovaeditor.config.ApplicationPaths;
 import de.muenchen.enovaeditor.config.SenderConfigLoader;
-import de.muenchen.enovaeditor.config.caseworker.CaseworkerConfigLoader;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerDialog;
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
-import de.muenchen.enovaeditor.config.decision.DecisionConfigLoader;
-import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
-import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.config.state.EditorStateStore;
+import de.muenchen.enovaeditor.core.AnswerRequest;
+import de.muenchen.enovaeditor.core.CaseworkerContacts;
+import de.muenchen.enovaeditor.core.DecisionChoice;
+import de.muenchen.enovaeditor.core.EditorConfiguration;
+import de.muenchen.enovaeditor.core.EditorHome;
+import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.OpenedMessage;
+import de.muenchen.enovaeditor.core.Request;
+import de.muenchen.enovaeditor.core.SavedAnswer;
+import de.muenchen.enovaeditor.core.SplitPlan;
+import de.muenchen.enovaeditor.core.SplitWriteException;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.error.ProblemDialog;
 import de.muenchen.enovaeditor.help.HelpLink;
-import de.muenchen.enovaeditor.template.HtmlWriter;
-import de.muenchen.enovaeditor.template.TemplateLoader;
-import de.muenchen.enovaeditor.template.TemplateSource;
-import de.muenchen.enovaeditor.template.XPathTemplateRenderer;
-import de.muenchen.enovaeditor.util.OutputPathUtil;
-import de.muenchen.enovaeditor.xml.*;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.BooleanProperty;
@@ -39,20 +36,13 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.stage.FileChooser;
 import javafx.util.StringConverter;
-import org.w3c.dom.Document;
-import org.w3c.dom.Node;
 
 import java.io.File;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 
@@ -63,34 +53,18 @@ public class MainController {
     private static final double CASEWORKER_WIDTH_PADDING = 50;
 
     private final BrowserOpener browserOpener = new BrowserOpener();
-    private final XmlLoader xmlLoader = new XmlLoader();
-    private final ErsuchenSachentscheidungChecker checker = new ErsuchenSachentscheidungChecker();
-    private final TemplateLoader templateLoader = new TemplateLoader();
-    private final XPathTemplateRenderer templateRenderer = new XPathTemplateRenderer();
-    private final HtmlWriter htmlWriter = new HtmlWriter();
-    private final AnswerTransformer answerTransformer = new AnswerTransformer();
-    private final XmlWriter xmlWriter = new XmlWriter();
-    private final CaseworkerConfigLoader caseworkerConfigLoader = new CaseworkerConfigLoader();
-    private final SenderConfigLoader senderConfigLoader = new SenderConfigLoader();
-    private final ManufacturerInfoLoader manufacturerInfoLoader = new ManufacturerInfoLoader();
-    private final ErsuchenSachentscheidungReader ersuchenSachentscheidungReader = new ErsuchenSachentscheidungReader();
-    private final DecisionConfigLoader decisionConfigLoader = new DecisionConfigLoader();
-    private final FlurstueckSplitter flurstueckSplitter = new FlurstueckSplitter();
     private final EditorStateStore editorStateStore = new EditorStateStore();
 
-    private final ObjectProperty<Document> openedDocument = new SimpleObjectProperty<>(null);
+    private final ObjectProperty<OpenedMessage> openedMessage = new SimpleObjectProperty<>(null);
 
     private final BooleanProperty decisionMissing = new SimpleBooleanProperty(true);
     private final List<DecisionRow> decisionRows = new ArrayList<>();
-    private final List<CodelistEntry> decisionEntries = new ArrayList<>();
-    private Path openedXmlPath;
     private Path lastXmlDirectory;
     private Path caseworkersFile;
     private boolean caseworkersFromInstallationDirectory;
-    private String senderName;
-    private Map<String, List<String>> allowedDecisionsByRequestCode = Map.of();
-    private Map<String, String> requestLabelsByCode = Map.of();
-    private List<CodelistEntry> requestEntries = List.of();
+    private EnovaEditor editor;
+    private CaseworkerContacts caseworkerContacts;
+    private EditorConfiguration configuration;
     @FXML
     private StackPane multipleDecisionBox;
 
@@ -145,12 +119,18 @@ public class MainController {
         configureFileNumberField();
     }
 
+    // Reihenfolge wie vor der Trennung von Oberfläche und Fachlogik: erst der Absender, dann die Kontaktdaten,
+    // dann die übrige Fachkonfiguration. Eine unbrauchbare persönliche caseworkers.xml wird so auch dann
+    // beiseitegelegt, wenn der Start danach an der Fachkonfiguration scheitert.
     public void loadStartupConfiguration() throws AppException {
-        loadSenderName();
+        EditorHome home = EditorHome.detect();
+        senderNameLabel.setText(new SenderConfigLoader(home.applicationDirectory()).loadSenderName());
+        caseworkerContacts = new CaseworkerContacts(home);
         loadCaseworkers();
-        loadDecisions();
-        loadDecisionMappings();
-        loadRequestLabels();
+        editor = EnovaEditor.load(home);
+        configuration = editor.configuration();
+        senderNameLabel.setText(configuration.senderName());
+        updateAddRequestItems();
         HelpLink.configure(helpLink);
         lastXmlDirectory = editorStateStore.loadLastXmlDirectory();
     }
@@ -184,27 +164,14 @@ public class MainController {
 
         setSplitControlsVisible(false);
 
-        openedDocument.set(null);
-        openedXmlPath = null;
+        openedMessage.set(null);
 
         Path outputHtml = null;
 
         try {
-            Document document = xmlLoader.load(selectedFile);
+            OpenedMessage message = editor.open(selectedXmlPath);
 
-            checker.check(document);
-
-            int anzahlFlurstuecke = flurstueckSplitter.countFlurstuecke(document);
-
-            List<Node> requests = ersuchenSachentscheidungReader.read(document);
-
-            TemplateSource inputTemplate = templateLoader.loadInputTemplate();
-
-            String renderedHtml = templateRenderer.render(inputTemplate, document);
-
-            Path outputHtmlPath = OutputPathUtil.createOutputPath(selectedXmlPath, ".htm");
-
-            outputHtml = htmlWriter.write(renderedHtml, outputHtmlPath);
+            outputHtml = editor.writePreview(message);
 
             openHtmlInBrowser(
                     outputHtml,
@@ -212,18 +179,16 @@ public class MainController {
                     List.of(new ErrorDetail("HTML-Datei", outputHtml.toString()))
             );
 
-            createDecisionFields(requests);
+            createDecisionFields(editor.requests(message));
 
             updateFileStatus(selectedXmlPath);
             clearFormFields();
-            openedDocument.set(document);
-            openedXmlPath = selectedXmlPath;
+            openedMessage.set(message);
 
-            setSplitControlsVisible(anzahlFlurstuecke > 1);
+            setSplitControlsVisible(message.canBeSplit());
 
         } catch (Exception exception) {
-            openedDocument.set(null);
-            openedXmlPath = null;
+            openedMessage.set(null);
             updateFileStatus(null);
 
             clearFormFields();
@@ -249,28 +214,21 @@ public class MainController {
 
     @FXML
     protected void onGenerateAnswer() {
-        Document answerDocument;
-        OutputPathUtil.OutputPaths outputPaths;
+        SavedAnswer answer;
 
         try {
-            Document inputDocument = openedDocument.get();
-
-            ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
-
             CaseworkerEntry selectedCaseworker = caseworkerComboBox.getValue();
 
-            List<DecisionAnswer> decisions = decisionRows.stream()
-                    .map(row -> new DecisionAnswer(
+            List<DecisionChoice> decisions = decisionRows.stream()
+                    .map(row -> new DecisionChoice(
                             row.requestCode(),
-                            requestLabelsByCode.get(row.requestCode()),
                             row.decisionComboBox().getValue().code()))
                     .toList();
 
-            AnswerParameters parameters = new AnswerParameters(fileNumber.getText(), UUID.randomUUID().toString(), manufacturerInfo, selectedCaseworker.name(), caseworkersFile.toUri().toString(), decisions);
-
-            answerDocument = answerTransformer.transform(inputDocument, parameters);
-            outputPaths = OutputPathUtil.createOutputPaths(openedXmlPath, "Output");
-            xmlWriter.write(answerDocument, outputPaths.xmlPath().toFile());
+            answer = editor.writeAnswer(
+                    openedMessage.get(),
+                    new AnswerRequest(fileNumber.getText(), selectedCaseworker.name(), caseworkersFile, decisions)
+            );
         } catch (Exception exception) {
             ProblemDialog.show(
                     Alert.AlertType.ERROR,
@@ -285,18 +243,14 @@ public class MainController {
         Path outputHtml;
 
         try {
-            TemplateSource outputTemplate = templateLoader.loadOutputTemplate();
-
-            String renderedOutputHtml = templateRenderer.render(outputTemplate, answerDocument);
-
-            outputHtml = htmlWriter.write(renderedOutputHtml, outputPaths.htmlPath());
+            outputHtml = editor.writeAnswerPreview(answer);
         } catch (Exception exception) {
             ProblemDialog.show(
                     Alert.AlertType.WARNING,
                     "Antwort gespeichert – HTML-Ansicht fehlgeschlagen",
                     "Die Antwort-XML wurde erfolgreich gespeichert. Die HTML-Ansicht konnte nicht erstellt werden.",
                     exception,
-                    List.of(new ErrorDetail("Gespeicherte XML-Datei", outputPaths.xmlPath().toString()))
+                    List.of(new ErrorDetail("Gespeicherte XML-Datei", answer.xmlPath().toString()))
             );
             return;
         }
@@ -305,7 +259,7 @@ public class MainController {
                 outputHtml,
                 "Antwort-XML und HTML-Ansicht wurden gespeichert. Öffnen Sie die HTML-Datei bei Bedarf manuell.",
                 List.of(
-                        new ErrorDetail("Gespeicherte XML-Datei", outputPaths.xmlPath().toString()),
+                        new ErrorDetail("Gespeicherte XML-Datei", answer.xmlPath().toString()),
                         new ErrorDetail("HTML-Datei", outputHtml.toString())
                 )
         );
@@ -316,23 +270,11 @@ public class MainController {
         List<Path> savedFiles = new ArrayList<>();
 
         try {
-            Document inputDocument = openedDocument.get();
+            OpenedMessage message = openedMessage.get();
 
-            if (inputDocument == null || openedXmlPath == null) {
-                throw new AppException(
-                        "Es ist keine XML-Datei zum Aufteilen geöffnet.",
-                        List.of()
-                );
-            }
+            SplitPlan plan = editor.planSplit(message);
 
-            int anzahlFlurstuecke = flurstueckSplitter.countFlurstuecke(inputDocument);
-
-            if (anzahlFlurstuecke < 2) {
-                throw new AppException(
-                        "Die XML-Datei enthält nicht mehrere Flurstücke.",
-                        List.of()
-                );
-            }
+            int anzahlFlurstuecke = plan.flurstueckCount();
 
             Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
             confirmation.initOwner(fileStatusLabel.getScene().getWindow());
@@ -340,8 +282,8 @@ public class MainController {
             confirmation.setHeaderText(null);
             confirmation.setGraphic(null);
 
-            int anzahlWeitereRechte = flurstueckSplitter.countWeitereBeschreibungen(inputDocument);
-            int anzahlDateien = anzahlFlurstuecke + (anzahlWeitereRechte > 0 ? 1 : 0);
+            int anzahlWeitereRechte = plan.weitereRechteCount();
+            int anzahlDateien = plan.fileCount();
 
             String weitereRechteHinweis = anzahlWeitereRechte > 0
                     ? """
@@ -375,72 +317,23 @@ public class MainController {
                 return;
             }
 
-            List<Document> documents = flurstueckSplitter.split(inputDocument);
-
-            if (documents.size() != anzahlDateien) {
-                throw new AppException(
-                        "Die Anzahl der erzeugten XML-Dokumente stimmt nicht mit der Anzahl der Flurstücke überein.",
-                        List.of(
-                                new ErrorDetail("Erwartet", String.valueOf(anzahlDateien)),
-                                new ErrorDetail("Erzeugt", String.valueOf(documents.size()))
-                        )
-                );
-            }
-
-            for (int i = 0; i < documents.size(); i++) {
-                Document document = documents.get(i);
-
-                checker.check(document);
-
-                int count = flurstueckSplitter.countFlurstuecke(document);
-                boolean isWeitereRechteDokument = i >= anzahlFlurstuecke;
-
-                if (!isWeitereRechteDokument && count != 1) {
-                    throw new AppException(
-                            "Das erzeugte XML-Dokument enthält nicht genau ein Flurstück.",
-                            List.of(
-                                    new ErrorDetail("Teildokument", String.valueOf(i + 1)),
-                                    new ErrorDetail("Anzahl Flurstücke", String.valueOf(count))
-                            )
-                    );
-                }
-
-                if (isWeitereRechteDokument
-                        && (count != 0
-                        || flurstueckSplitter.countWeitereBeschreibungen(document) != anzahlWeitereRechte)) {
-                    throw new AppException(
-                            "Das erzeugte XML-Dokument enthält nicht alle weiteren betroffenen Rechte.",
-                            List.of(
-                                    new ErrorDetail("Teildokument", String.valueOf(i + 1)),
-                                    new ErrorDetail("Erwartete weitere Rechte", String.valueOf(anzahlWeitereRechte))
-                            )
-                    );
-                }
-            }
-
-            Path outputBase = OutputPathUtil.createOutputPath(
-                    openedXmlPath,
-                    "Split",
-                    ""
-            );
-
-            for (int i = 0; i < documents.size(); i++) {
-                Path outputPath = outputBase.resolveSibling(
-                        outputBase.getFileName() + "-%02d.xml".formatted(i + 1)
-                );
-
-                xmlWriter.write(documents.get(i), outputPath.toFile());
-
-                savedFiles.add(outputPath);
-            }
+            savedFiles.addAll(editor.split(message, plan));
 
         } catch (Exception exception) {
+            Throwable problem = exception;
+
+            // Der Dialog zeigt den ursprünglichen Fehler und nennt die schon gespeicherten Dateien.
+            if (exception instanceof SplitWriteException partiallySaved) {
+                savedFiles.addAll(partiallySaved.savedFiles());
+                problem = partiallySaved.getCause();
+            }
+
             List<ErrorDetail> details = new ArrayList<>();
 
-            if (openedXmlPath != null) {
+            if (openedMessage.get() != null) {
                 details.add(new ErrorDetail(
                         "Ausgangsdatei",
-                        openedXmlPath.toString()
+                        openedMessage.get().path().toString()
                 ));
             }
 
@@ -458,7 +351,7 @@ public class MainController {
                             ? "Es wurden keine neuen XML-Dateien gespeichert."
                             : "Die Aufteilung wurde nur teilweise gespeichert. "
                             + "Bereits erzeugte Dateien bleiben erhalten.",
-                    exception,
+                    problem,
                     details
             );
 
@@ -498,12 +391,12 @@ public class MainController {
     protected void onAddRequest() {
         CodelistEntry request = addRequestComboBox.getValue();
 
-        if (openedDocument.get() == null || request == null) {
+        if (openedMessage.get() == null || request == null) {
             return;
         }
 
         try {
-            addDecisionRow(request.code());
+            addDecisionRow(editor.request(request.code()));
             addRequestComboBox.setValue(null);
         } catch (AppException exception) {
             ProblemDialog.show(
@@ -575,24 +468,21 @@ public class MainController {
         });
     }
 
-    private void createDecisionFields(List<Node> requests) throws AppException {
+    private void createDecisionFields(List<Request> requests) {
 
         clearDecisionUi();
 
-        List<String> requestCodes = readRequestCodes(requests);
-
-        for (String requestCode : requestCodes) {
-            addDecisionRow(requestCode);
+        for (Request request : requests) {
+            addDecisionRow(request);
         }
 
         multipleDecisionBox.setVisible(true);
         multipleDecisionBox.setManaged(true);
     }
 
-    private void addDecisionRow(String requestCode) throws AppException {
-        List<CodelistEntry> allowedDecisionEntries = getAllowedDecisionEntries(requestCode);
-        ComboBox<CodelistEntry> comboBox = createDecisionComboBox(allowedDecisionEntries);
-        decisionRows.add(new DecisionRow(requestCode, comboBox));
+    private void addDecisionRow(Request request) {
+        ComboBox<CodelistEntry> comboBox = createDecisionComboBox(request.allowedDecisions());
+        decisionRows.add(new DecisionRow(request.code(), comboBox));
         refreshDecisionRows();
     }
 
@@ -605,7 +495,7 @@ public class MainController {
                     (row + 1) + ". " + formatCodelistEntry(
                             new CodelistEntry(
                                     decisionRow.requestCode(),
-                                    requestLabelsByCode.get(decisionRow.requestCode())
+                                    configuration.requestLabel(decisionRow.requestCode())
                             )
                     )
             );
@@ -641,51 +531,6 @@ public class MainController {
         comboBox.valueProperty().addListener((observable, oldValue, newValue) -> updateDecisionMissing());
 
         return comboBox;
-    }
-
-    private List<CodelistEntry> getAllowedDecisionEntries(String requestCode) throws AppException {
-
-        List<String> allowedDecisionCodes = allowedDecisionsByRequestCode.get(requestCode);
-
-        List<CodelistEntry> allowedEntries = decisionEntries.stream()
-                .filter(entry -> allowedDecisionCodes.contains(entry.code()))
-                .toList();
-
-        if (allowedEntries.isEmpty()) {
-            throw new AppException(
-                    "Für das Ersuchen ist keine auswählbare Sachentscheidung konfiguriert.",
-                    List.of(new ErrorDetail("Request-Code", requestCode))
-            );
-        }
-
-        return allowedEntries;
-    }
-
-    private List<String> readRequestCodes(List<Node> requests) throws AppException {
-
-        List<String> requestCodes = new ArrayList<>();
-
-        for (Node request : requests) {
-            String requestCode = ersuchenSachentscheidungReader.readRequestCode(request);
-
-            if (!allowedDecisionsByRequestCode.containsKey(requestCode)) {
-                throw new AppException(
-                        "Für das Ersuchen ist keine Entscheidungszuordnung konfiguriert.",
-                        List.of(new ErrorDetail("Request-Code", requestCode))
-                );
-            }
-
-            if (!requestLabelsByCode.containsKey(requestCode)) {
-                throw new AppException(
-                        "Für das Ersuchen ist keine Bezeichnung konfiguriert.",
-                        List.of(new ErrorDetail("Request-Code", requestCode))
-                );
-            }
-
-            requestCodes.add(requestCode);
-        }
-
-        return requestCodes;
     }
 
     private void updateDecisionMissing() {
@@ -785,11 +630,6 @@ public class MainController {
         });
     }
 
-    private void loadSenderName() throws AppException {
-        senderName = senderConfigLoader.loadSenderName();
-        senderNameLabel.setText(senderName);
-    }
-
     @FXML
     protected void onKontaktdatenClick() {
         boolean saved;
@@ -797,8 +637,8 @@ public class MainController {
         try {
             saved = CaseworkerDialog.show(
                     fileStatusLabel.getScene().getWindow(),
-                    userCaseworkersFile(),
-                    loadTelekommunikationsarten()
+                    caseworkerContacts.userFile(),
+                    configuration.telekommunikationsarten()
             );
         } catch (Exception exception) {
             ProblemDialog.show(
@@ -832,10 +672,10 @@ public class MainController {
     }
 
     private void loadCaseworkers() throws AppException {
-        Path installationFile = ApplicationPaths.getApplicationDirectory()
-                .resolve(CaseworkerConfigLoader.CONFIG_FILE);
+        CaseworkerContacts.Result result = caseworkerContacts.read();
 
-        boolean installationFileExists = Files.exists(installationFile);
+        // Sichtbarkeit und Herkunft der Kontaktdaten kommen aus demselben Lesevorgang.
+        boolean installationFileExists = result.source() == CaseworkerContacts.Source.INSTALLATION;
 
         kontaktdatenButton.setVisible(!installationFileExists);
         kontaktdatenButton.setManaged(!installationFileExists);
@@ -846,49 +686,23 @@ public class MainController {
         caseworkerNameLabel.setVisible(!installationFileExists);
         caseworkerNameLabel.setManaged(!installationFileExists);
 
-        List<CaseworkerEntry> caseworkerEntries = List.of();
-        Path loadedFile = null;
-
-        if (installationFileExists) {
-            caseworkerEntries = caseworkerConfigLoader.load(installationFile);
-            loadedFile = installationFile;
-
-        } else {
-            Path userFile = userCaseworkersFile();
-
-            if (userFile != null && Files.exists(userFile)) {
-                try {
-                    caseworkerEntries = caseworkerConfigLoader.load(userFile);
-                    loadedFile = userFile;
-                } catch (AppException exception) {
-                    backUpInvalidUserFile(userFile, exception);
-                }
-
-                if (caseworkerEntries.size() > 1) {
-                    caseworkerEntries = List.of();
-                    loadedFile = null;
-                    backUpUserFileWithSeveralEntries(userFile);
-                }
+        if (result.rejectedUserFile() != null) {
+            if (result.problem() != null) {
+                backUpInvalidUserFile(result.rejectedUserFile(), result.problem());
+            } else {
+                backUpUserFileWithSeveralEntries(result.rejectedUserFile());
             }
         }
 
-        caseworkersFile = loadedFile;
+        caseworkersFile = result.file();
         caseworkersFromInstallationDirectory = installationFileExists;
 
-        showCaseworkers(caseworkerEntries);
-    }
-
-    private Path userCaseworkersFile() throws AppException {
-        Path userDirectory = ApplicationPaths.getUserDirectory();
-
-        return userDirectory == null
-                ? null
-                : userDirectory.resolve(CaseworkerConfigLoader.CONFIG_FILE);
+        showCaseworkers(result.entries());
     }
 
     private void backUpInvalidUserFile(Path userFile, AppException problem) {
         List<ErrorDetail> details = new ArrayList<>();
-        Path backupFile = renameToInvalid(userFile);
+        Path backupFile = caseworkerContacts.quarantine(userFile);
 
         if (backupFile != null) {
             details.add(new ErrorDetail("Gesicherte Datei", backupFile.toString()));
@@ -909,7 +723,7 @@ public class MainController {
     }
 
     private void backUpUserFileWithSeveralEntries(Path userFile) {
-        Path backupFile = renameToInvalid(userFile);
+        Path backupFile = caseworkerContacts.quarantine(userFile);
 
         Alert warning = new Alert(Alert.AlertType.WARNING);
         warning.setTitle("Persönliche Kontaktdaten ungültig");
@@ -927,17 +741,6 @@ public class MainController {
         warning.getDialogPane().setContent(message);
         warning.getDialogPane().setPrefWidth(600);
         warning.showAndWait();
-    }
-
-    private Path renameToInvalid(Path userFile) {
-        Path backupFile = userFile.resolveSibling(CaseworkerConfigLoader.CONFIG_FILE + ".ungueltig");
-
-        try {
-            Files.move(userFile, backupFile, StandardCopyOption.REPLACE_EXISTING);
-            return backupFile;
-        } catch (IOException e) {
-            return null;
-        }
     }
 
     private void showCaseworkers(List<CaseworkerEntry> caseworkerEntries) {
@@ -982,84 +785,19 @@ public class MainController {
         }
     }
 
-    private List<CodelistEntry> loadTelekommunikationsarten() throws AppException {
-        CodelistConfig config = new CodelistConfig();
-        CodelistDefinition definition = config.get("telekommunikationsart");
-        Path codelistFile = resolveCodelistFile(definition);
-
-        return new GenericodeReader().readAll(codelistFile, definition);
-    }
-
-    private void loadDecisions() throws AppException {
-        CodelistConfig config = new CodelistConfig();
-        CodelistDefinition definition = config.get("sachentscheidung");
-        Path codelistFile = resolveCodelistFile(definition);
-        List<CodelistEntry> entries = new GenericodeReader().readAll(codelistFile, definition);
-
-        if (entries.isEmpty()) {
-            throw new AppException(
-                    "Die Sachentscheidung-Codelist enthält keine auswählbaren Einträge.",
-                    List.of(new ErrorDetail("Datei", codelistFile.toString()))
-            );
-        }
-
-        decisionEntries.clear();
-        decisionEntries.addAll(entries);
-    }
-
-    private void loadRequestLabels() throws AppException {
-        CodelistConfig config = new CodelistConfig();
-        CodelistDefinition definition = config.get("ersuchenSachentscheidung");
-        Path codelistFile = resolveCodelistFile(definition);
-        List<CodelistEntry> entries = new GenericodeReader().readAll(codelistFile, definition);
-
-        if (entries.isEmpty()) {
-            throw new AppException(
-                    "Die Ersuchen-Sachentscheidung-Codelist enthält keine Einträge.",
-                    List.of(new ErrorDetail("Datei", codelistFile.toString()))
-            );
-        }
-
-        Map<String, String> labels = new LinkedHashMap<>();
-
-        for (CodelistEntry entry : entries) {
-            if (labels.putIfAbsent(entry.code(), entry.value()) != null) {
-                throw new AppException(
-                        "Die Ersuchen-Sachentscheidung-Codelist enthält einen Code mehrfach.",
-                        List.of(
-                                new ErrorDetail("Datei", codelistFile.toString()),
-                                new ErrorDetail("Code", entry.code())
-                        )
-                );
-            }
-        }
-
-        requestLabelsByCode = Map.copyOf(labels);
-        requestEntries = entries.stream()
-                .filter(entry -> allowedDecisionsByRequestCode.containsKey(entry.code()))
-                .toList();
-        updateAddRequestItems();
-    }
-
     // Fragen, die schon im Formular stehen, werden nicht noch einmal angeboten.
     private void updateAddRequestItems() {
         Set<String> codesInForm = decisionRows.stream()
                 .map(DecisionRow::requestCode)
                 .collect(Collectors.toSet());
 
-        addRequestComboBox.getItems().setAll(requestEntries.stream()
+        List<CodelistEntry> requestTypes = configuration == null
+                ? List.<CodelistEntry>of()
+                : configuration.requestTypes();
+
+        addRequestComboBox.getItems().setAll(requestTypes.stream()
                 .filter(entry -> !codesInForm.contains(entry.code()))
                 .toList());
-    }
-
-    private Path resolveCodelistFile(CodelistDefinition definition) throws AppException {
-        return ApplicationPaths.getApplicationDirectory()
-                .resolve("codelists")
-                .resolve(definition.file());
-    }
-
-    private void loadDecisionMappings() throws AppException {
-        allowedDecisionsByRequestCode = decisionConfigLoader.load();
     }
 
     private void clearFormFields() {
@@ -1095,8 +833,7 @@ public class MainController {
         clearFormFields();
         clearDecisionUi();
 
-        openedDocument.set(null);
-        openedXmlPath = null;
+        openedMessage.set(null);
 
         updateFileStatus(null);
         setSplitControlsVisible(false);
@@ -1112,14 +849,14 @@ public class MainController {
 
         BooleanBinding caseworkerMissing = caseworkerComboBox.getSelectionModel().selectedItemProperty().isNull();
 
-        generateAnswer.disableProperty().bind(fileNumberMissing.or(caseworkerMissing).or(decisionMissing).or(openedDocument.isNull()));
+        generateAnswer.disableProperty().bind(fileNumberMissing.or(caseworkerMissing).or(decisionMissing).or(openedMessage.isNull()));
     }
 
     private void setupDecisionFieldsDisabledBinding() {
-        fileNumber.disableProperty().bind(openedDocument.isNull());
-        caseworkerComboBox.disableProperty().bind(openedDocument.isNull());
-        addRequestComboBox.disableProperty().bind(openedDocument.isNull());
-        addRequestButton.disableProperty().bind(openedDocument.isNull().or(addRequestComboBox.valueProperty().isNull()));
+        fileNumber.disableProperty().bind(openedMessage.isNull());
+        caseworkerComboBox.disableProperty().bind(openedMessage.isNull());
+        addRequestComboBox.disableProperty().bind(openedMessage.isNull());
+        addRequestButton.disableProperty().bind(openedMessage.isNull().or(addRequestComboBox.valueProperty().isNull()));
     }
 
     private record DecisionRow(String requestCode, ComboBox<CodelistEntry> decisionComboBox) {

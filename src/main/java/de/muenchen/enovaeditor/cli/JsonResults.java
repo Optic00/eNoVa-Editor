@@ -1,0 +1,92 @@
+package de.muenchen.enovaeditor.cli;
+
+import de.muenchen.enovaeditor.core.SplitWriteException;
+import de.muenchen.enovaeditor.core.ValidationFinding;
+import de.muenchen.enovaeditor.core.ValidationReport;
+import de.muenchen.enovaeditor.error.AppException;
+import de.muenchen.enovaeditor.error.ErrorDetail;
+
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/** Bausteine der JSON-Ausgabe, die alle Befehle gleich schreiben. */
+final class JsonResults {
+
+    static final String OK = "ok";
+    static final String FAILED = "failed";
+    static final String PARTIAL = "partial";
+    static final String UNEXPECTED = "unexpected";
+
+    private JsonResults() {
+    }
+
+    /** Beginnt ein Ergebnis mit den Feldern, die jede Ausgabe trägt. */
+    static Map<String, Object> result(String command, String status) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("command", command);
+        result.put("status", status);
+        return result;
+    }
+
+    static Map<String, Object> validation(ValidationReport report) {
+        List<Object> findings = new ArrayList<>();
+
+        for (ValidationFinding finding : report.findings()) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("message", finding.message());
+            entry.put("line", finding.line());
+            entry.put("column", finding.column());
+            findings.add(entry);
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("status", report.status().name());
+        result.put("findings", findings);
+        result.put("problem", report.problem() == null ? null : error(report.problem()));
+        return result;
+    }
+
+    static Map<String, Object> error(Throwable problem) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        List<Object> details = new ArrayList<>();
+
+        if (problem instanceof AppException appException) {
+            result.put("message", appException.getMessage());
+
+            for (ErrorDetail detail : appException.details()) {
+                Map<String, Object> entry = new LinkedHashMap<>();
+                entry.put("label", detail.label());
+                entry.put("value", detail.value());
+                details.add(entry);
+            }
+        } else {
+            result.put("message", "Ein unerwarteter Fehler ist aufgetreten.");
+            result.put("exception", problem.toString());
+        }
+
+        result.put("details", details);
+        return result;
+    }
+
+    /** Ergebnis eines gescheiterten Befehls, passend zum Rückgabewert der Kommandozeile. */
+    static Map<String, Object> failure(String command, Throwable problem) {
+
+        if (problem instanceof SplitWriteException partiallySaved) {
+            Map<String, Object> result = result(command, PARTIAL);
+            result.put("files", paths(partiallySaved.savedFiles()));
+            result.put("error", error(partiallySaved.getCause()));
+            return result;
+        }
+
+        Map<String, Object> result = result(command, problem instanceof AppException ? FAILED : UNEXPECTED);
+        result.put("error", error(problem));
+        return result;
+    }
+
+    static List<Object> paths(List<Path> files) {
+        return new ArrayList<>(files.stream().map(Path::toString).toList());
+    }
+}

@@ -20,11 +20,21 @@ public final class ApplicationFileUtil {
     public static Path resolveReadableFile(String fileName)
             throws AppException {
 
-        Path filePath = ApplicationPaths
-                .getApplicationDirectory()
-                .resolve(fileName);
+        return resolveReadableFile(null, fileName);
+    }
 
-        return requireReadableFile(filePath);
+    /**
+     * Löst eine Datei im angegebenen Programmverzeichnis auf.
+     * Ohne Angabe ({@code null}) gilt das Programmverzeichnis aus {@link ApplicationPaths}.
+     */
+    public static Path resolveReadableFile(Path applicationDirectory, String fileName)
+            throws AppException {
+
+        Path directory = applicationDirectory != null
+                ? applicationDirectory
+                : ApplicationPaths.getApplicationDirectory();
+
+        return requireReadableFile(directory.resolve(fileName));
     }
 
     public static Path requireReadableFile(Path filePath)

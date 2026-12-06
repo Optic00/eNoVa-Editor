@@ -1,5 +1,6 @@
 package de.muenchen.enovaeditor.codelist;
 
+import de.muenchen.enovaeditor.config.ApplicationPaths;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.util.ApplicationFileUtil;
@@ -18,10 +19,22 @@ public class CodelistConfig {
 
     private final Properties properties = new Properties();
     private final Path configFile;
+    private final Path applicationDirectory;
 
     public CodelistConfig() throws AppException {
+        this(null);
+    }
 
-        configFile = ApplicationFileUtil.resolveReadableFile(CONFIG_FILE);
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    public CodelistConfig(Path applicationDirectory) throws AppException {
+
+        this.applicationDirectory = applicationDirectory != null
+                ? applicationDirectory
+                : ApplicationPaths.getApplicationDirectory();
+
+        configFile = ApplicationFileUtil.requireReadableFile(
+                this.applicationDirectory.resolve(CONFIG_FILE)
+        );
 
         try (Reader reader = Files.newBufferedReader(configFile, StandardCharsets.UTF_8)) {
             properties.load(reader);
@@ -39,6 +52,12 @@ public class CodelistConfig {
                     exception
             );
         }
+    }
+
+    public Path codelistFile(CodelistDefinition definition) {
+        return applicationDirectory
+                .resolve("codelists")
+                .resolve(definition.file());
     }
 
     public CodelistDefinition get(String name) throws AppException {

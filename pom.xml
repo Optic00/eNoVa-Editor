@@ -13,6 +13,8 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>21</java.version>
         <junit.version>5.12.1</junit.version>
+        <archunit.version>1.5.1</archunit.version>
+        <picocli.version>4.7.7</picocli.version>
     </properties>
 
     <dependencies>
@@ -40,9 +42,20 @@
             <scope>test</scope>
         </dependency>
         <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit-junit5</artifactId>
+            <version>${archunit.version}</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>net.sf.saxon</groupId>
             <artifactId>Saxon-HE</artifactId>
             <version>12.10</version>
+        </dependency>
+        <dependency>
+            <groupId>info.picocli</groupId>
+            <artifactId>picocli</artifactId>
+            <version>${picocli.version}</version>
         </dependency>
     </dependencies>
 
@@ -181,10 +194,14 @@
                                         <copy
                                                 file="${project.basedir}/src/main/dist/${distribution.launcher}"
                                                 todir="${project.build.directory}/distribution/eNoVA-editor"/>
+                                        <copy
+                                                file="${project.basedir}/src/main/dist/${distribution.cliLauncher}"
+                                                todir="${project.build.directory}/distribution/eNoVA-editor"/>
                                         <zip
                                                 destfile="${project.build.directory}/${project.artifactId}-${project.version}-${distribution.platform}.zip">
                                             <zipfileset dir="${project.build.directory}/distribution">
                                                 <exclude name="eNoVA-editor/${distribution.launcher}"/>
+                                                <exclude name="eNoVA-editor/${distribution.cliLauncher}"/>
                                                 <exclude name="eNoVA-editor/app/bin/**"/>
                                                 <exclude name="eNoVA-editor/app/lib/jexec*"/>
                                                 <exclude name="eNoVA-editor/app/lib/jspawnhelper*"/>
@@ -193,6 +210,7 @@
                                                     dir="${project.build.directory}/distribution"
                                                     filemode="755">
                                                 <include name="eNoVA-editor/${distribution.launcher}"/>
+                                                <include name="eNoVA-editor/${distribution.cliLauncher}"/>
                                                 <include name="eNoVA-editor/app/bin/**"/>
                                                 <include name="eNoVA-editor/app/lib/jexec*"/>
                                                 <include name="eNoVA-editor/app/lib/jspawnhelper*"/>
@@ -217,6 +235,7 @@
                 <distribution.platform>windows</distribution.platform>
                 <distribution.jlink>${java.home}/bin/jlink.exe</distribution.jlink>
                 <distribution.launcher>eNoVA-editor.cmd</distribution.launcher>
+                <distribution.cliLauncher>eNoVA-editor-cli.cmd</distribution.cliLauncher>
             </properties>
         </profile>
         <profile>
@@ -230,6 +249,7 @@
                 <distribution.platform>linux</distribution.platform>
                 <distribution.jlink>${java.home}/bin/jlink</distribution.jlink>
                 <distribution.launcher>eNoVA-editor.sh</distribution.launcher>
+                <distribution.cliLauncher>eNoVA-editor-cli.sh</distribution.cliLauncher>
             </properties>
         </profile>
     </profiles>

@@ -15,6 +15,17 @@ public class TemplateLoader {
     private static final String INPUT_TEMPLATE = "Input.htm";
     private static final String OUTPUT_TEMPLATE = "Output.htm";
 
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    private final Path applicationDirectory;
+
+    public TemplateLoader() {
+        this(null);
+    }
+
+    public TemplateLoader(Path applicationDirectory) {
+        this.applicationDirectory = applicationDirectory;
+    }
+
     public TemplateSource loadInputTemplate() throws AppException {
         return loadTemplate(INPUT_TEMPLATE);
     }
@@ -27,7 +38,7 @@ public class TemplateLoader {
             throws AppException {
 
         Path templatePath =
-                ApplicationFileUtil.resolveReadableFile(templateName);
+                ApplicationFileUtil.resolveReadableFile(applicationDirectory, templateName);
 
         String content;
 

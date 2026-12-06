@@ -21,9 +21,20 @@ public class DecisionConfigLoader {
 
     private final XmlLoader xmlLoader = new XmlLoader();
 
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    private final Path applicationDirectory;
+
+    public DecisionConfigLoader() {
+        this(null);
+    }
+
+    public DecisionConfigLoader(Path applicationDirectory) {
+        this.applicationDirectory = applicationDirectory;
+    }
+
     public Map<String, List<String>> load() throws AppException {
 
-        Path configPath = ApplicationFileUtil.resolveReadableFile(CONFIG_FILE);
+        Path configPath = ApplicationFileUtil.resolveReadableFile(applicationDirectory, CONFIG_FILE);
         Document document = xmlLoader.load(configPath.toFile());
 
         Element root = document.getDocumentElement();

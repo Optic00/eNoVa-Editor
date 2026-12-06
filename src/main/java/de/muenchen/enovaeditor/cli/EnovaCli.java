@@ -1,0 +1,184 @@
+package de.muenchen.enovaeditor.cli;
+
+import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
+import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
+import de.muenchen.enovaeditor.core.EditorHome;
+import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.SplitWriteException;
+import de.muenchen.enovaeditor.core.ValidationFinding;
+import de.muenchen.enovaeditor.core.ValidationReport;
+import de.muenchen.enovaeditor.error.AppException;
+import picocli.CommandLine;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.IVersionProvider;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.ScopeType;
+import picocli.CommandLine.Spec;
+import picocli.CommandLine.Model.CommandSpec;
+
+import java.io.PrintWriter;
+
+/**
+ * Kommandozeile des eNoVA-Editors. Sie nutzt dieselbe Fachlogik und dieselbe Konfiguration wie die Oberfläche,
+ * öffnet aber keinen Browser und fragt nicht nach.
+ */
+@Command(
+        name = "eNoVA-editor-cli",
+        description = "Prüft XJustiz-Nachrichten mit Ersuchen um Sachentscheidung, erzeugt Antworten "
+                + "und teilt Nachrichten nach Flurstücken auf.",
+        versionProvider = EnovaCli.VersionProvider.class,
+        subcommands = {CheckCommand.class, AnswerCommand.class, SplitCommand.class},
+        synopsisHeading = "Aufruf: ",
+        synopsisSubcommandLabel = "BEFEHL",
+        descriptionHeading = "%n",
+        parameterListHeading = "%nParameter:%n",
+        optionListHeading = "%nOptionen:%n",
+        commandListHeading = "%nBefehle:%n"
+)
+public final class EnovaCli implements Runnable {
+
+    private final EditorFactory editorFactory;
+
+    @Spec
+    private CommandSpec spec;
+
+    @Option(names = {"-h", "--help"}, usageHelp = true, scope = ScopeType.INHERIT,
+            description = "Zeigt diese Hilfe.")
+    private boolean helpRequested;
+
+    @Option(names = {"-V", "--version"}, versionHelp = true,
+            description = "Zeigt die Version.")
+    private boolean versionRequested;
+
+    @Option(names = "--stacktrace", scope = ScopeType.INHERIT,
+            description = "Gibt bei Fehlern zusätzlich die technischen Details aus.")
+    private boolean stackTrace;
+
+    @Option(names = "--json", scope = ScopeType.INHERIT,
+            description = "Gibt das Ergebnis als ein JSON-Objekt auf der Standardausgabe aus, auch bei Fehlern.")
+    private boolean json;
+
+    private EnovaCli(EditorFactory editorFactory) {
+        this.editorFactory = editorFactory;
+    }
+
+    public static void main(String[] args) {
+        System.exit(execute(
+                () -> EnovaEditor.load(EditorHome.detect()),
+                new PrintWriter(System.out, true),
+                new PrintWriter(System.err, true),
+                args
+        ));
+    }
+
+    /**
+     * Führt einen Aufruf aus, ohne den Prozess zu beenden.
+     *
+     * @return einen der Werte aus {@link ExitCodes}
+     */
+    public static int execute(EditorFactory editorFactory, PrintWriter out, PrintWriter err, String... args) {
+        EnovaCli cli = new EnovaCli(editorFactory);
+
+        CommandLine commandLine = new CommandLine(cli)
+                .setOut(out)
+                .setErr(err)
+                .setExecutionExceptionHandler((exception, failedCommand, parseResult) -> {
+                    if (cli.json) {
+                        out.println(Json.write(JsonResults.failure(failedCommand.getCommandName(), exception)));
+
+                        if (cli.stackTrace) {
+                            exception.printStackTrace(err);
+                        }
+                    } else {
+                        ProblemPrinter.print(err, exception, cli.stackTrace);
+                    }
+
+                    if (exception instanceof SplitWriteException partiallySaved) {
+                        if (!cli.json) {
+                            // Die Ursache nennt, an welcher Datei das Speichern gescheitert ist.
+                            ProblemPrinter.print(err, partiallySaved.getCause(), false);
+                        }
+
+                        return ExitCodes.PARTIAL;
+                    }
+
+                    return exception instanceof AppException ? ExitCodes.FAILED : ExitCodes.UNEXPECTED;
+                });
+
+        int exitCode = commandLine.execute(args);
+
+        out.flush();
+        err.flush();
+
+        return exitCode;
+    }
+
+    // Ohne Befehl gibt es nichts zu tun: Hilfe anzeigen und als fehlerhaften Aufruf melden.
+    @Override
+    public void run() {
+        throw new CommandLine.ParameterException(spec.commandLine(), "Es wurde kein Befehl angegeben.");
+    }
+
+    EnovaEditor editor() throws AppException {
+        return editorFactory.create();
+    }
+
+    PrintWriter out() {
+        return spec.commandLine().getOut();
+    }
+
+    PrintWriter err() {
+        return spec.commandLine().getErr();
+    }
+
+    boolean stackTrace() {
+        return stackTrace;
+    }
+
+    boolean json() {
+        return json;
+    }
+
+    void printJson(Object result) {
+        out().println(Json.write(result));
+    }
+
+    void printValidation(String subject, ValidationReport validation) {
+        PrintWriter out = out();
+
+        switch (validation.status()) {
+            case VALID -> out.println("Prüfung " + subject + ": ohne Befund");
+            case INVALID -> {
+                out.println("Prüfung " + subject + ": " + validation.findings().size() + " Befund(e)");
+
+                for (ValidationFinding finding : validation.findings()) {
+                    out.println("  " + position(finding) + finding.message());
+                }
+            }
+            case NOT_CHECKED -> out.println("Prüfung " + subject + ": nicht durchgeführt"
+                    + (validation.problem() == null
+                    ? " (keine zusätzliche Prüfung eingerichtet)"
+                    : " (" + validation.problem().getMessage() + ")"));
+        }
+    }
+
+    private static String position(ValidationFinding finding) {
+        if (finding.line() == null) {
+            return "";
+        }
+
+        return "Zeile " + finding.line()
+                + (finding.column() == null ? "" : ", Spalte " + finding.column())
+                + ": ";
+    }
+
+    static final class VersionProvider implements IVersionProvider {
+
+        @Override
+        public String[] getVersion() throws AppException {
+            ManufacturerInfo info = new ManufacturerInfoLoader().load();
+
+            return new String[]{info.productName() + " " + info.version()};
+        }
+    }
+}

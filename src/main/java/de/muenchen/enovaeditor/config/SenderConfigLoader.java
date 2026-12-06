@@ -16,9 +16,20 @@ public class SenderConfigLoader {
 
     private final XmlLoader xmlLoader = new XmlLoader();
 
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    private final Path applicationDirectory;
+
+    public SenderConfigLoader() {
+        this(null);
+    }
+
+    public SenderConfigLoader(Path applicationDirectory) {
+        this.applicationDirectory = applicationDirectory;
+    }
+
     public String loadSenderName() throws AppException {
 
-        Path configFile = ApplicationFileUtil.resolveReadableFile(CONFIG_FILE);
+        Path configFile = ApplicationFileUtil.resolveReadableFile(applicationDirectory, CONFIG_FILE);
 
         Document document = xmlLoader.load(configFile.toFile());
 

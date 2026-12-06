@@ -33,7 +33,16 @@ import java.util.List;
 
 public class XmlWriter {
 
-    private final OutputConfigLoader outputConfigLoader = new OutputConfigLoader();
+    private final OutputConfigLoader outputConfigLoader;
+
+    public XmlWriter() {
+        this(null);
+    }
+
+    // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
+    public XmlWriter(Path applicationDirectory) {
+        this.outputConfigLoader = new OutputConfigLoader(applicationDirectory);
+    }
 
     public void write(Document document, File targetFile) throws AppException {
         write(document, targetFile, false);
