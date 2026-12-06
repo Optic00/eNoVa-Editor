@@ -94,6 +94,23 @@ class AnswerAttachmentTest {
     }
 
     @Test
+    void reservedNamesAreRejectedAlsoWhenTheRequestHasNoDocuments() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, tempDir.resolve("ohne"));
+        Files.writeString(input, Files.readString(input)
+                .replaceAll("(?s)<tns:schriftgutobjekte>.*</tns:schriftgutobjekte>", ""));
+        OpenedMessage withoutDocuments = editor.open(input);
+        Path named = Files.writeString(Files.createDirectories(tempDir.resolve("reserviert")).resolve("xjustiz_nachricht.xml"), "x");
+
+        AttachmentException exception = assertThrows(AttachmentException.class, () -> editor.writeAnswer(
+                withoutDocuments, request().withAttachments(List.of(new Attachment(named, null)))));
+
+        assertEquals(AttachmentException.Reason.ATTACHMENT_NAME_DUPLICATE, exception.reason());
+        try (var files = Files.list(input.getParent())) {
+            assertEquals(List.of(input), files.toList());
+        }
+    }
+
+    @Test
     void rejectsAWrongHashAndSavesNothing() throws Exception {
         assertRejected(AttachmentException.Reason.ATTACHMENT_HASH, new Attachment(letter, "00".repeat(32)));
     }
