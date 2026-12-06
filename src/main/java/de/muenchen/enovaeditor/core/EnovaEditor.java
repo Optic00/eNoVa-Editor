@@ -22,10 +22,13 @@ import org.w3c.dom.Node;
 
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Die Fachlogik des Editors ohne Oberfläche: Nachrichten öffnen und prüfen,
@@ -35,6 +38,9 @@ import java.util.UUID;
  * und hält die geöffnete Nachricht. Fehler werden als {@link AppException} gemeldet.
  */
 public final class EnovaEditor {
+
+    private static final Pattern UUID_PATTERN = Pattern.compile(
+            "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}");
 
     private final EditorHome home;
     private final EditorConfiguration configuration;
@@ -76,7 +82,8 @@ public final class EnovaEditor {
     }
 
     /**
-     * Wie {@link #load(EditorHome)}, mit einer eigenen Uhr für die Zeitstempel in Dateinamen.
+     * Wie {@link #load(EditorHome)}, mit einer eigenen Uhr für die Zeitstempel in Dateinamen
+     * und den Erstellungszeitpunkt einer Antwort, wenn der Aufrufer keinen angibt.
      */
     public static EnovaEditor load(EditorHome home, Clock clock) throws AppException {
         Objects.requireNonNull(home, "home");
@@ -193,11 +200,17 @@ public final class EnovaEditor {
 
         List<DecisionAnswer> decisions = checkedDecisions(request);
 
+        String messageId = messageId(request);
+        OffsetDateTime createdAt = request.createdAt() != null
+                ? request.createdAt()
+                : OffsetDateTime.now(clock);
+
         ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
 
         AnswerParameters parameters = new AnswerParameters(
                 request.fileNumber(),
-                UUID.randomUUID().toString(),
+                messageId,
+                createdAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                 manufacturerInfo,
                 request.caseworkerName(),
                 request.caseworkersFile().toUri().toString(),
@@ -215,7 +228,10 @@ public final class EnovaEditor {
                 answerDocument,
                 outputPaths.xmlPath(),
                 outputPaths.htmlPath(),
-                validate(answerDocument, MessageKind.ANSWER)
+                validate(answerDocument, MessageKind.ANSWER),
+                messageId,
+                createdAt,
+                FileHashes.sha256(outputPaths.xmlPath())
         );
     }
 
@@ -362,6 +378,23 @@ public final class EnovaEditor {
                 findings,
                 null
         );
+    }
+
+    // XJustiz verlangt für die eigene Nachrichten-ID eine UUID in der Schreibweise 8-4-4-4-12.
+    private static String messageId(AnswerRequest request) throws AppException {
+
+        if (request.messageId() == null) {
+            return UUID.randomUUID().toString();
+        }
+
+        if (!UUID_PATTERN.matcher(request.messageId()).matches()) {
+            throw new AppException(
+                    "Die Nachrichten-ID ist keine UUID.",
+                    List.of(new ErrorDetail("Nachrichten-ID", request.messageId()))
+            );
+        }
+
+        return request.messageId();
     }
 
     // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.
