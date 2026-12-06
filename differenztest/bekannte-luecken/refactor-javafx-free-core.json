@@ -4,6 +4,8 @@
   "knownGaps": [
     {"case": "F1_ohne_urkunde", "side": "muenchen", "status": "ACCEPTED", "reason": "Keine blockierende Schema- oder Profilprüfung; die Antwort ohne datenDerUrkunde ist schemawidrig."},
     {"case": "F6_rollennummer_doppelt", "side": "muenchen", "status": "ACCEPTED", "reason": "Rollennummern werden nicht auf Eindeutigkeit geprüft; Adressatenregel ist fest."},
-    {"case": "F7_adressat_unbekannt", "side": "muenchen", "status": "ACCEPTED", "reason": "Keine Adressatenauswahl; die Münchner CLI adressiert immer alle Rollen 057, 072, 088, 168."}
+    {"case": "F7_adressat_unbekannt", "side": "muenchen", "status": "ACCEPTED", "reason": "Keine Adressatenauswahl; die Münchner CLI adressiert immer alle Rollen 057, 072, 088, 168."},
+    {"case": "T6_teilentscheidung", "side": "muenchen", "status": "REJECTED", "reason": "Keine Teilentscheidung je Grundstück (--decision …@N); sie liegt auf feat/decision-per-parcel und feature/portal-gaps."},
+    {"case": "F8_teilentscheidung_unvollstaendig", "side": "muenchen", "status": "REJECTED", "reason": "Keine Teilentscheidung je Grundstück; die Angabe 005@1 wird als unzulässige Entscheidung abgelehnt statt als unvollständige Teilentscheidung."}
   ]
 }

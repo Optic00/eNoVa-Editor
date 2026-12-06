@@ -36,6 +36,8 @@ FEHLERTEXTE = (
     (re.compile(r"mehrfach angegeben"), "REQUEST_REPEATED"),
     (re.compile(r"XJustiz-Version"), "VERSION_UNSUPPORTED"),
     (re.compile(r"Urkunde"), "DOCUMENT_MISSING"),
+    (re.compile(r"keine Entscheidungszuordnung konfiguriert"), "REQUEST_UNSUPPORTED"),
+    (re.compile(r"Grundstück"), "PARCEL_SCOPE_INVALID"),
 )
 
 
@@ -45,12 +47,17 @@ CLI_CODES = {
     "ROLE_NUMBER_DUPLICATE": "ADDRESSEE_AMBIGUOUS",
     "PARTICIPANT_NUMBER_DUPLICATE": "ADDRESSEE_AMBIGUOUS",
     "ROLE_REFERENCE_UNKNOWN": "ADDRESSEE_UNKNOWN",
+    "PARCEL_UNKNOWN": "PARCEL_SCOPE_INVALID",
+    "PARCEL_DUPLICATE": "PARCEL_SCOPE_INVALID",
+    "PARCEL_MISSING": "PARCEL_SCOPE_INVALID",
+    "PARCEL_SCOPE_MIXED": "PARCEL_SCOPE_INVALID",
+    "PARCEL_REQUEST_AMBIGUOUS": "PARCEL_SCOPE_INVALID",
 }
 
 VERTRAGSCODES = frozenset({
     "DOCUMENT_MISSING", "ANSWER_MISSING", "ANSWER_MISMATCH", "ANSWER_DUPLICATE", "REQUEST_INDEX_UNKNOWN",
     "DECISION_NOT_ALLOWED", "ADDRESSEE_AMBIGUOUS", "ADDRESSEE_UNKNOWN", "SCHEMA_INVALID",
-    "REQUEST_REPEATED", "VERSION_UNSUPPORTED", "OTHER",
+    "REQUEST_REPEATED", "VERSION_UNSUPPORTED", "PARCEL_SCOPE_INVALID", "REQUEST_UNSUPPORTED", "OTHER",
 })
 
 
@@ -192,9 +199,14 @@ def fall_beantworten(cli: MuenchnerCli, fall_ordner: Path, ziel: Path, version: 
                           "--profile", "--strict", "--schema", str(cli.schema)]
         # Basis: Zuordnung über den Fragecode (CODE=ENTSCHEIDUNG), Reihenfolge wie gegeben.
         # Erweitert: Position führt, der Code dient der CLI nur zur Kontrolle (POSITION:CODE=ENTSCHEIDUNG).
+        # Teilentscheidungen hängen die Grundstücke an (CODE=ENTSCHEIDUNG@1,2); ob die CLI sie kennt,
+        # zeigt ihr Ergebnis.
         for entscheidung in auswahl["decisions"]:
             position = f"{entscheidung['requestIndex']}:" if erweitert else ""
-            argumente += ["--decision", f"{position}{entscheidung['requestCode']}={entscheidung['decisionCode']}"]
+            grundstuecke = entscheidung.get("parcels")
+            umfang = "@" + ",".join(str(n) for n in grundstuecke) if grundstuecke else ""
+            argumente += ["--decision",
+                          f"{position}{entscheidung['requestCode']}={entscheidung['decisionCode']}{umfang}"]
 
         exit_answer, antwort = cli.aufruf(argumente, arbeit)
         ergebnis["raw"]["answer"] = {"exit": exit_answer, "status": antwort.get("status"),

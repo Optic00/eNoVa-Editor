@@ -17,7 +17,7 @@ WURZEL = HIER.parent
 sys.path.insert(0, str(WURZEL))
 
 from enova_diff import faelle, muenchen, vergleich  # noqa: E402
-from enova_diff.projektion import STRENG, projektion, unterschiede  # noqa: E402
+from enova_diff.projektion import STRENG, grundstuecke, projektion, unterschiede  # noqa: E402
 
 BEISPIEL = HIER / "daten" / "antwort_T3_muenchen.xml"
 T3_ERSUCHEN_ID = faelle.FAELLE[2].message_id
@@ -241,6 +241,21 @@ class AdapterTest(Temp):
         self.assertEqual(aufruf[aufruf.index("--message-id") + 1], faelle.FAELLE[10].answer_message_id)
         self.assertFalse(any("Basismodus" in n for n in ab["notes"]))
 
+    def test_teilentscheidungen_gehen_mit_grundstuecken_an_die_cli(self):
+        protokoll = self.tmp / "aufrufe.txt"
+        skript = self.tmp / "ersatz_cli_erweitert.py"
+        skript.write_text(f"PROTOKOLL = {str(protokoll)!r}\n" + ERSATZ_CLI_ERWEITERT, encoding="utf-8")
+        faelle.erzeugen(WURZEL.parent, self.tmp / "faelle")
+        xsd = self.tmp / "schema.xsd"
+        xsd.write_text("<schema/>", encoding="utf-8")
+        cli = muenchen.MuenchnerCli(f"{sys.executable} -I {skript}", modus="erweitert", schema=xsd)
+
+        muenchen.fall_beantworten(cli, self.tmp / "faelle" / "T6_teilentscheidung", self.tmp / "aus" / "T6", "test")
+
+        aufruf = protokoll.read_text(encoding="utf-8").split("\0")
+        entscheidungen = [aufruf[i + 1] for i, a in enumerate(aufruf) if a == "--decision"]
+        self.assertEqual(entscheidungen, ["1:004=005@1", "1:004=031@2", "2:018=001"])
+
     def test_erweiterter_modus_braucht_schema(self):
         with self.assertRaises(ValueError):
             muenchen.MuenchnerCli("cli", modus="erweitert")
@@ -257,6 +272,7 @@ class AdapterTest(Temp):
                      "validation": {"findings": []}}
         self.assertEqual([b["code"] for b in muenchen.befunde(ohne_code)], ["DECISION_NOT_ALLOWED"])
         self.assertEqual(muenchen.vertragscode("ATTACHMENT_HASH"), "OTHER")
+        self.assertEqual(muenchen.vertragscode("PARCEL_MISSING"), "PARCEL_SCOPE_INVALID")
 
     def test_fehlertexte(self):
         self.assertEqual(muenchen.befundcode("Das Ersuchen ist in der Antwort mehrfach angegeben."),
@@ -267,7 +283,19 @@ class AdapterTest(Temp):
                          "VERSION_UNSUPPORTED")
         self.assertEqual(muenchen.befundcode("Die Nachricht enthält das Ersuchen mehrfach. Geben Sie je "
                                              "Vorkommen ein --decision an"), "ANSWER_MISMATCH")
+        self.assertEqual(muenchen.befundcode("Für das Ersuchen ist keine Entscheidungszuordnung konfiguriert."),
+                         "REQUEST_UNSUPPORTED")
+        self.assertEqual(muenchen.befundcode("Die Teilentscheidungen zu einem Ersuchen decken nicht alle "
+                                             "Grundstücke ab."), "PARCEL_SCOPE_INVALID")
         self.assertEqual(muenchen.befundcode("irgendwas"), "OTHER")
+
+    def test_grundstuecke_aus_dem_hinweis(self):
+        self.assertEqual(grundstuecke("Antwort auf die Frage: X (004); gilt für Grundstück 2: Musterstraße 2, "
+                                      "00000 Teststadt; Grundstück 1: Musterstraße 1"), [1, 2])
+        self.assertEqual(grundstuecke("Sachentscheidung zum Ersuchen: X (004)\nGilt für: Grundstück 1: "
+                                      "Musterstraße 1, 00000 Teststadt; Gemarkung 1 · Flst. 2"), [1])
+        self.assertEqual(grundstuecke("Antwort auf die Frage: X (018), Ersuchen 2: Grundstück 3: Hinweis"), [])
+        self.assertEqual(grundstuecke(None), [])
 
 
 ERSATZ_CLI_ERWEITERT = r'''
