@@ -1,6 +1,7 @@
 package de.muenchen.enovaeditor.cli;
 
 import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
+import de.muenchen.enovaeditor.core.AnswerRejectedException;
 import de.muenchen.enovaeditor.core.AnswerRequest;
 import de.muenchen.enovaeditor.core.CaseworkerContacts;
 import de.muenchen.enovaeditor.core.DecisionChoice;
@@ -17,10 +18,14 @@ import picocli.CommandLine.ParentCommand;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Callable;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @Command(
@@ -32,6 +37,9 @@ import java.util.stream.Collectors;
         optionListHeading = "%nOptionen:%n"
 )
 final class AnswerCommand implements Callable<Integer> {
+
+    private static final Pattern DECISION = Pattern.compile("(?:(\\d+):)?([^=:]+)=(.+)");
+    private static final Pattern OMISSION = Pattern.compile("(\\d+):(.+)");
 
     @ParentCommand
     private EnovaCli cli;
@@ -48,17 +56,21 @@ final class AnswerCommand implements Callable<Integer> {
                     + "Kann entfallen, wenn persönliche Kontaktdaten hinterlegt sind.")
     private String caseworker;
 
-    @Option(names = "--decision", paramLabel = "ERSUCHEN=ENTSCHEIDUNG",
+    @Option(names = "--decision", paramLabel = "[POSITION:]ERSUCHEN=ENTSCHEIDUNG",
             description = "Sachentscheidung zu einem Ersuchen, zum Beispiel 011=019. Je Ersuchen einmal angeben, "
                     + "bei einem Ersuchen, das die Nachricht mehrfach enthält, je Vorkommen. "
                     + "Die Reihenfolge der Angaben ist die Reihenfolge in der Antwort. "
                     + "Eine Entscheidung zu einem Ersuchen, das die Nachricht nicht enthält, wird hinzugefügt "
-                    + "wie mit „Frage hinzufügen“ in der Oberfläche.")
+                    + "wie mit „Frage hinzufügen“ in der Oberfläche. "
+                    + "Mit Position, zum Beispiel 2:018=003, gilt die Entscheidung dem Ersuchen an dieser Stelle "
+                    + "der Nachricht (siehe check). Dann tragen alle Entscheidungen zu Ersuchen der Nachricht eine "
+                    + "Position, und die Antwort folgt der Reihenfolge der Ersuchen.")
     private List<String> decisions = new ArrayList<>();
 
-    @Option(names = "--omit", paramLabel = "ERSUCHEN",
+    @Option(names = "--omit", paramLabel = "[POSITION:]ERSUCHEN",
             description = "Ersuchen der Nachricht, das ausdrücklich nicht beantwortet wird; "
-                    + "bei einem mehrfach enthaltenen Ersuchen alle Vorkommen.")
+                    + "bei einem mehrfach enthaltenen Ersuchen alle Vorkommen. "
+                    + "Bei Entscheidungen mit Position ebenfalls mit Position, zum Beispiel 2:018.")
     private List<String> omitted = new ArrayList<>();
 
     @Option(names = "--no-html",
@@ -149,18 +161,20 @@ final class AnswerCommand implements Callable<Integer> {
         List<DecisionChoice> choices = new ArrayList<>();
 
         for (String decision : decisions) {
-            int separator = decision.indexOf('=');
+            Matcher matcher = DECISION.matcher(decision);
 
-            if (separator <= 0 || separator == decision.length() - 1) {
+            if (!matcher.matches() || matcher.group(2).isBlank() || matcher.group(3).isBlank()) {
                 throw new AppException(
-                        "Die Angabe zu --decision hat nicht die Form ERSUCHEN=ENTSCHEIDUNG.",
+                        "Die Angabe zu --decision hat nicht die Form ERSUCHEN=ENTSCHEIDUNG "
+                                + "oder POSITION:ERSUCHEN=ENTSCHEIDUNG.",
                         List.of(new ErrorDetail("Angabe", decision))
                 );
             }
 
             choices.add(new DecisionChoice(
-                    decision.substring(0, separator).trim(),
-                    decision.substring(separator + 1).trim()
+                    matcher.group(2).trim(),
+                    matcher.group(3).trim(),
+                    matcher.group(1) == null ? null : Integer.valueOf(matcher.group(1))
             ));
         }
 
@@ -171,6 +185,11 @@ final class AnswerCommand implements Callable<Integer> {
     // Ein Ersuchen, das die Nachricht mehrfach enthält, braucht ebenso viele Entscheidungen, in der Reihenfolge der Nachricht.
     private void requireDecisionForEveryRequest(OpenedMessage message, List<DecisionChoice> choices)
             throws AppException {
+
+        if (choices.stream().anyMatch(choice -> choice.requestIndex() != null)) {
+            requireDecisionForEveryPosition(message, choices);
+            return;
+        }
 
         Map<String, Long> requested = message.requestCodes().stream()
                 .collect(Collectors.groupingBy(code -> code, LinkedHashMap::new, Collectors.counting()));
@@ -227,6 +246,74 @@ final class AnswerCommand implements Callable<Integer> {
                                 new ErrorDetail("Request-Code", requestCode),
                                 new ErrorDetail("Vorkommen in der Nachricht", String.valueOf(request.getValue())),
                                 new ErrorDetail("Angegebene Entscheidungen", String.valueOf(decisionCount))
+                        )
+                );
+            }
+        }
+    }
+
+    private void requireDecisionForEveryPosition(OpenedMessage message, List<DecisionChoice> choices)
+            throws AppException {
+
+        List<String> codes = message.requestCodes();
+        Set<Integer> answered = new HashSet<>();
+
+        for (DecisionChoice choice : choices) {
+            if (choice.requestIndex() != null) {
+                answered.add(choice.requestIndex());
+            } else if (codes.contains(choice.requestCode())) {
+                throw new AppException(
+                        "Bei Entscheidungen mit Position braucht jedes Ersuchen der Nachricht eine Position.",
+                        List.of(new ErrorDetail("Request-Code", choice.requestCode()))
+                );
+            }
+        }
+
+        Set<Integer> omittedPositions = new HashSet<>();
+
+        for (String omission : omitted) {
+            Matcher matcher = OMISSION.matcher(omission);
+
+            if (!matcher.matches()) {
+                throw new AppException(
+                        "Bei Entscheidungen mit Position braucht --omit die Form POSITION:ERSUCHEN.",
+                        List.of(new ErrorDetail("Angabe", omission))
+                );
+            }
+
+            int position = Integer.parseInt(matcher.group(1));
+            boolean known = position >= 1 && position <= codes.size();
+
+            if (!known || !codes.get(position - 1).equals(matcher.group(2).trim())) {
+                throw new AnswerRejectedException(
+                        known ? AnswerRejectedException.Reason.ANSWER_MISMATCH
+                                : AnswerRejectedException.Reason.REQUEST_INDEX_UNKNOWN,
+                        position,
+                        "Die Angabe zu --omit passt nicht zu den Ersuchen der Nachricht.",
+                        List.of(new ErrorDetail("Angabe", omission))
+                );
+            }
+
+            if (answered.contains(position)) {
+                throw new AppException(
+                        "Ein Ersuchen ist zugleich mit --decision beantwortet und mit --omit weggelassen.",
+                        List.of(new ErrorDetail("Position", String.valueOf(position)))
+                );
+            }
+
+            omittedPositions.add(position);
+        }
+
+        for (int position = 1; position <= codes.size(); position++) {
+            if (!answered.contains(position) && !omittedPositions.contains(position)) {
+                throw new AnswerRejectedException(
+                        AnswerRejectedException.Reason.ANSWER_MISSING,
+                        position,
+                        "Für ein Ersuchen der Nachricht ist keine Entscheidung angegeben. "
+                                + "Geben Sie sie mit --decision an oder lassen Sie das Ersuchen mit --omit ausdrücklich weg.",
+                        List.of(
+                                new ErrorDetail("Position", String.valueOf(position)),
+                                new ErrorDetail("Request-Code", codes.get(position - 1))
                         )
                 );
             }
