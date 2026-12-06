@@ -215,6 +215,31 @@ class QuestionAnswerTemplateTest {
         }
     }
 
+    @Test
+    void takesAllAddressFieldsFromTheSameAddress() throws Exception {
+        Document document = new XmlLoader().load(INPUT);
+        replacePersonWithOrganisation(document, "072", "Muster Bau GmbH", "Industriestraße");
+        Node organisation = new XPathReader().findNodes(document,
+                "//tns:beteiligung[tns:rolle/tns:rollenbezeichnung/code='072']"
+                        + "/tns:beteiligter/tns:auswahl_beteiligter/tns:organisation").getFirst();
+        Element postbox = document.createElementNS("http://www.xjustiz.de", "tns:anschrift");
+        Element plz = document.createElementNS("http://www.xjustiz.de", "tns:postleitzahl");
+        plz.setTextContent("80001");
+        postbox.appendChild(plz);
+        Element ort = document.createElementNS("http://www.xjustiz.de", "tns:ort");
+        ort.setTextContent("Postfachort");
+        postbox.appendChild(ort);
+        organisation.insertBefore(postbox, new XPathReader().findNodes(organisation, "tns:anschrift").getFirst());
+
+        for (TemplateSource template : List.of(
+                templateLoader.loadInputTemplate(), templateLoader.loadOutputTemplate())) {
+            String html = renderer.render(template, document);
+
+            assertTrue(html.contains("Postfachort"), template.path().toString());
+            assertFalse(html.contains("Industriestraße"), template.path().toString());
+        }
+    }
+
     private void replacePersonWithOrganisation(Document document, String roleCode, String name, String street)
             throws Exception {
         String ns = "http://www.xjustiz.de";
