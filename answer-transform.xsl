@@ -25,8 +25,11 @@
     <!-- Aktenzeichen, das aus dem Eingabefeld der Anwendung übergeben wird -->
     <xsl:param name="fileNumber"/>
 
-    <!-- Eindeutige Nachrichten-ID, die von der Anwendung für jede Antwort neu erzeugt wird -->
+    <!-- Eindeutige Nachrichten-ID, die von der Anwendung für jede Antwort neu erzeugt oder vom Aufrufer übergeben wird -->
     <xsl:param name="messageId"/>
+
+    <!-- Erstellungszeitpunkt der Antwort (xs:dateTime); ohne Angabe der aktuelle Systemzeitpunkt -->
+    <xsl:param name="createdAt" select="current-dateTime()"/>
 
     <!-- Name des ausgewählten Sachbearbeiters, der von der Anwendung übergeben wird -->
     <xsl:param name="caseworkerName"/>
@@ -147,13 +150,13 @@
     <!-- Regeln für die Inhalte des Nachrichtenkopfs               -->
     <!-- ========================================================= -->
 
-    <!-- Erstellungszeitpunkt: Ersetzt den vorhandenen Wert durch den aktuellen Zeitpunkt -->
+    <!-- Erstellungszeitpunkt: Ersetzt den vorhandenen Wert durch den übergebenen oder den aktuellen Zeitpunkt -->
     <xsl:template match="tns:nachrichtenkopf/tns:erstellungszeitpunkt">
         <xsl:if test="$includeEnovaComments">
-            <xsl:comment>eNoVA: Erstellungszeitpunkt wurde durch den aktuellen Systemzeitpunkt ersetzt</xsl:comment>
+            <xsl:comment>eNoVA: Erstellungszeitpunkt wurde durch den Zeitpunkt der Antworterstellung ersetzt</xsl:comment>
         </xsl:if>
         <xsl:copy>
-            <xsl:value-of select="current-dateTime()"/>
+            <xsl:value-of select="$createdAt"/>
         </xsl:copy>
     </xsl:template>
 

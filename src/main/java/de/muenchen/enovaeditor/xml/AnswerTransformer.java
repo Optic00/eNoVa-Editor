@@ -59,6 +59,10 @@ public class AnswerTransformer {
 
         transformer.setParameter("fileNumber", parameters.fileNumber());
         transformer.setParameter("messageId", parameters.messageId());
+
+        if (parameters.createdAt() != null) {
+            transformer.setParameter("createdAt", parameters.createdAt());
+        }
         transformer.setParameter("caseworkerName", parameters.caseworkerName());
         transformer.setParameter("caseworkersFile", parameters.caseworkersFile());
         transformer.setParameter("decisionCodes", parameters.decisions().stream()
