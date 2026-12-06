@@ -41,6 +41,7 @@ final class JsonResults {
             entry.put("message", finding.message());
             entry.put("line", finding.line());
             entry.put("column", finding.column());
+            entry.put("code", finding.code());
             findings.add(entry);
         }
 

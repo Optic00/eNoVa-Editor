@@ -4,6 +4,7 @@ import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.core.EditorHome;
 import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.EnovaProfileValidator;
 import de.muenchen.enovaeditor.core.MessageValidator;
 import de.muenchen.enovaeditor.core.SplitWriteException;
 import de.muenchen.enovaeditor.core.ValidationFinding;
@@ -74,6 +75,11 @@ public final class EnovaCli implements Runnable {
                     + "Ohne --schema wird deshalb keine Antwort gespeichert.")
     private boolean strict;
 
+    @Option(names = "--profile", scope = ScopeType.INHERIT,
+            description = "Prüft Nachricht und Antwort zusätzlich auf eNoVA-Regeln, die das Schema nicht abdeckt: "
+                    + "Urkundendaten vorhanden, Rollen- und Beteiligtennummern eindeutig, Verweise auf Rollen gültig.")
+    private boolean profile;
+
     private EnovaCli(EditorFactory editorFactory) {
         this.editorFactory = editorFactory;
     }
@@ -138,9 +144,17 @@ public final class EnovaCli implements Runnable {
     EnovaEditor editor() throws AppException {
         EnovaEditor editor = editorFactory.create();
 
+        List<MessageValidator> validators = new ArrayList<>(editor.validators());
+
         if (schema != null) {
-            List<MessageValidator> validators = new ArrayList<>(editor.validators());
             validators.add(new XsdMessageValidator(schema.toAbsolutePath().normalize()));
+        }
+
+        if (profile) {
+            validators.add(new EnovaProfileValidator());
+        }
+
+        if (validators.size() > editor.validators().size()) {
             editor = editor.withValidators(validators);
         }
 
@@ -176,7 +190,8 @@ public final class EnovaCli implements Runnable {
                 out.println("Prüfung " + subject + ": " + validation.findings().size() + " Befund(e)");
 
                 for (ValidationFinding finding : validation.findings()) {
-                    out.println("  " + position(finding) + finding.message());
+                    out.println("  " + position(finding) + finding.message()
+                            + (finding.code() == null ? "" : " [" + finding.code() + "]"));
                 }
             }
             case NOT_CHECKED -> out.println("Prüfung " + subject + ": nicht durchgeführt"
