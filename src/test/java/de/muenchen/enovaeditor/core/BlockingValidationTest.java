@@ -71,6 +71,45 @@ class BlockingValidationTest {
     }
 
     @Test
+    void everyCheckIsReportedOnItsOwn() throws Exception {
+        de.muenchen.enovaeditor.error.AppException problem =
+                new de.muenchen.enovaeditor.error.AppException("Codelisten fehlen.", List.of());
+        EnovaEditor validating = editor.withValidators(List.of(
+                new XsdMessageValidator(Files.writeString(tempDir.resolve("lax.xsd"), LAX_SCHEMA)),
+                named("profile", (document, kind) -> List.of(new ValidationFinding("Rollennummer doppelt"))),
+                named("codelists", (document, kind) -> {
+                    throw problem;
+                })
+        ));
+
+        ValidationReport report = validating.open(input()).validation();
+
+        assertEquals(List.of("schema", "profile", "codelists"),
+                report.checks().stream().map(ValidationReport.Check::name).toList());
+        assertEquals(List.of(Status.VALID, Status.INVALID, Status.NOT_CHECKED),
+                report.checks().stream().map(ValidationReport.Check::status).toList());
+        // Eine nicht mögliche Prüfung lässt das Ganze ungeprüft, verdeckt aber die anderen Befunde nicht.
+        assertEquals(Status.NOT_CHECKED, report.status());
+        assertEquals(List.of(new ValidationFinding("Rollennummer doppelt")), report.findings());
+        assertEquals(problem, report.problem());
+    }
+
+    private static MessageValidator named(String name, MessageValidator validator) {
+        return new MessageValidator() {
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public List<ValidationFinding> validate(org.w3c.dom.Document document, MessageKind kind)
+                    throws de.muenchen.enovaeditor.error.AppException {
+                return validator.validate(document, kind);
+            }
+        };
+    }
+
+    @Test
     void answerWithFindingsIsNotSavedWhenBlocking() throws Exception {
         EnovaEditor blocking = validating(STRICT_SCHEMA).withValidationPolicy(ValidationPolicy.BLOCKING);
 
