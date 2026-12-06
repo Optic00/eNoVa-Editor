@@ -111,9 +111,9 @@ class AnswerPerRequestIndexTest {
         OpenedMessage message = open(new String[]{"018", null}, new String[]{"018", null});
 
         SavedAnswer answer = editor.writeAnswer(message, request(
-                DecisionChoice.forRequestAt(1, "018", "001"),
+                new DecisionChoice("011", "019"),
                 DecisionChoice.forRequestAt(2, "018", "003"),
-                new DecisionChoice("011", "019")));
+                DecisionChoice.forRequestAt(1, "018", "001")));
 
         assertEquals(List.of("001", "003", "019"), texts(new XmlLoader().load(answer.xmlPath().toFile()),
                 DECISIONS_XPATH + "/tns:sachentscheidung/code"));
