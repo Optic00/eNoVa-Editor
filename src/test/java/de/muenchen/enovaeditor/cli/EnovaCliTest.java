@@ -173,6 +173,17 @@ class EnovaCliTest {
     }
 
     @Test
+    void checkReportsUnknownCodesWithCodelists() throws Exception {
+        Path demo = TestHome.copyDemoMessage(SEVERAL_REQUESTS, tempDir.resolve("demo"));
+        Path input = Files.writeString(Files.createDirectories(work).resolve("ersuchen.xml"),
+                Files.readString(demo).replaceFirst("<code>208</code>", "<code>999</code>"));
+
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--codelists"));
+        assertTrue(out.contains("Prüfung der Nachricht: 1 Befund(e)"), out);
+        assertTrue(out.contains("[CODELIST_CODE_UNKNOWN]"), out);
+    }
+
+    @Test
     void checkFailsForAFileThatIsNotARequest() throws Exception {
         Path input = Files.writeString(Files.createDirectories(work).resolve("anderes.xml"), "<brief/>");
 
