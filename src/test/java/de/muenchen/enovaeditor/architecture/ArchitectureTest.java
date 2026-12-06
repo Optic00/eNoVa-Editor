@@ -13,7 +13,7 @@ import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 /**
  * Hält die Fachlogik frei von der Oberfläche.
- * Jede Klasse, die JavaFX verwenden darf, steht ausdrücklich in {@link #UI_CLASSES}.
+ * Jede Klasse, die JavaFX oder AWT verwenden darf, steht ausdrücklich in {@link #UI_CLASSES}.
  */
 @AnalyzeClasses(
         packages = "de.muenchen.enovaeditor",
@@ -25,6 +25,7 @@ class ArchitectureTest {
             "de.muenchen.enovaeditor.Launcher",
             "de.muenchen.enovaeditor.EnovaEditorApplication",
             "de.muenchen.enovaeditor.MainController",
+            "de.muenchen.enovaeditor.browser.BrowserOpener",
             "de.muenchen.enovaeditor.config.caseworker.CaseworkerDialog",
             "de.muenchen.enovaeditor.error.ProblemDialog",
             "de.muenchen.enovaeditor.help.HelpLink"
@@ -50,6 +51,12 @@ class ArchitectureTest {
     static final ArchRule onlyUiClassesUseJavaFx = noClasses()
             .that(NOT_UI_CLASS)
             .should().dependOnClassesThat().resideInAPackage("javafx..");
+
+    // Kern und Kommandozeile laufen auch ohne Bildschirm, etwa auf einem Server.
+    @ArchTest
+    static final ArchRule onlyUiClassesUseAwt = noClasses()
+            .that(NOT_UI_CLASS)
+            .should().dependOnClassesThat().resideInAPackage("java.awt..");
 
     @ArchTest
     static final ArchRule businessLogicDoesNotUseUiClasses = noClasses()
