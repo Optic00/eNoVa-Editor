@@ -1,5 +1,6 @@
 package de.muenchen.enovaeditor.cli;
 
+import de.muenchen.enovaeditor.core.AnswerRejectedException;
 import de.muenchen.enovaeditor.core.SplitWriteException;
 import de.muenchen.enovaeditor.core.ValidationFinding;
 import de.muenchen.enovaeditor.core.ValidationReport;
@@ -55,6 +56,11 @@ final class JsonResults {
 
         if (problem instanceof AppException appException) {
             result.put("message", appException.getMessage());
+
+            if (appException instanceof AnswerRejectedException rejected) {
+                result.put("code", rejected.reason().name());
+                result.put("requestIndex", rejected.requestIndex());
+            }
 
             for (ErrorDetail detail : appException.details()) {
                 Map<String, Object> entry = new LinkedHashMap<>();
