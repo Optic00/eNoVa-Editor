@@ -68,8 +68,8 @@ war und ein nur umetikettiertes 3.6.2-Dokument nichts belegt.
 
 | Ziel-Branch | Modus | Bekannte Lücken | Ergebnis (6. Dezember 2026) |
 |---|---|---|---|
-| `refactor/javafx-free-core` (38c9931) | `basis` | `bekannte-luecken/refactor-javafx-free-core.json` | 9 OK, 3 bekannt: F1, F6, F7 |
-| `feature/portal-gaps` (7c640b9) | `erweitert` | `bekannte-luecken/feature-portal-gaps.json` | 11 OK, 1 bekannt: F7 |
+| `refactor/javafx-free-core` (06e7423) | `basis` | `bekannte-luecken/refactor-javafx-free-core.json` | 9 OK, 5 bekannt: F1, F6, F7, T6, F8 |
+| `feature/portal-gaps` (90c78be) | `erweitert` | `bekannte-luecken/feature-portal-gaps.json` | 13 OK, 1 bekannt: F7 |
 
 Der Modus `erweitert` übergibt die Position je Frage (`--decision 2:018=003`), Nachrichten-ID und
 Zeitpunkt aus `auswahl.json` und prüft blockierend (`--strict --profile --schema`). Er braucht
