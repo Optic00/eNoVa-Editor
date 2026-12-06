@@ -86,11 +86,17 @@ def seite_bewerten(name: str, ordner: Path, fall_ordner: Path, soll: dict, xsd: 
         if seite.status != "ACCEPTED":
             probleme.append(f"{seite.status} statt ACCEPTED ({', '.join(seite.befunde) or 'ohne Befund'})")
         else:
-            erwartet = [e["decisionCode"] for e in json.loads(
-                (fall_ordner / "auswahl.json").read_text(encoding="utf-8"))["decisions"]]
+            auswahl = json.loads((fall_ordner / "auswahl.json").read_text(encoding="utf-8"))["decisions"]
+            erwartet = [e["decisionCode"] for e in auswahl]
             ist = [e["code"] for e in seite.fach["entscheidungen"]]
             if ist != erwartet:
                 probleme.append(f"Entscheidungen {ist} statt {erwartet}")
+            else:
+                # Teilentscheidungen: Die Grundstücke im Hinweis müssen denen der Auswahl entsprechen.
+                erwartet_g = [sorted(e.get("parcels") or []) for e in auswahl]
+                ist_g = [e.get("grundstuecke", []) for e in seite.fach["entscheidungen"]]
+                if ist_g != erwartet_g:
+                    probleme.append(f"Grundstücke je Entscheidung {ist_g} statt {erwartet_g}")
             if seite.formbefunde:
                 probleme.append("Formbefunde: " + ", ".join(b["code"] for b in seite.formbefunde))
             if seite.schemafehler:

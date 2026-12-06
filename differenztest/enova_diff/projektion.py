@@ -23,6 +23,22 @@ STRENG = ("nachrichtentyp", "xjustizVersion", "bezug", "verfahrensnummer", "urku
 # Felder, die nur berichtet werden.
 INFO = ("beteiligte", "hinweise", "aktenzeichen")
 
+# XJustiz 3.6.2 verweist von einer Sachentscheidung nicht auf ein Grundstück. Eine Teilentscheidung
+# nennt ihre Grundstücke deshalb im Hinweis, etwa "…; gilt für Grundstück 1: Musterstraße 1, …" oder
+# "Gilt für: Grundstück 2: …". Gelesen werden nur die Nummern hinter "gilt für".
+_GILT_FUER = re.compile(r"gilt für:?(.*)", re.I | re.S)
+_GRUNDSTUECK = re.compile(r"Grundstück (\d+):")
+
+
+def grundstuecke(hinweis: str | None) -> list[int]:
+    """Nummern der Grundstücke, für die eine Teilentscheidung laut Hinweis gilt; leer: für alle."""
+
+    treffer = _GILT_FUER.search(hinweis or "")
+    if not treffer:
+        return []
+    return sorted({int(n) for n in _GRUNDSTUECK.findall(treffer.group(1))})
+
+
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
 _ZEITPUNKT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$")
 
@@ -110,12 +126,14 @@ def projektion(pfad: Path, ersuchen_id: str | None = None) -> dict:
                 adressaten.extend(treffer)
         if not adressaten:
             befund("FORM_NO_ADDRESSEE", f"Sachentscheidung {_code(code_el)} hat keinen Adressaten")
+        hinweis = _text(se, "t:hinweise_sonstige")
         entscheidungen.append({
             "code": _code(code_el),
             "listVersionID": None if code_el is None else code_el.get("listVersionID"),
             "adressaten": sorted(adressaten, key=lambda a: (a.get("rolle") or "", a.get("name") or "")),
+            "grundstuecke": grundstuecke(hinweis),
         })
-        hinweise.append(_text(se, "t:hinweise_sonstige"))
+        hinweise.append(hinweis)
 
     urkunde_el = root.find(".//t:fachdaten/t:datenDerUrkunde", NS)
     urkunde = None
