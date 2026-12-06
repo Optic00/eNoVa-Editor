@@ -3,6 +3,7 @@ package de.muenchen.enovaeditor.cli;
 import de.muenchen.enovaeditor.codelist.CodelistEntry;
 import de.muenchen.enovaeditor.core.EnovaEditor;
 import de.muenchen.enovaeditor.core.OpenedMessage;
+import de.muenchen.enovaeditor.core.Parcel;
 import de.muenchen.enovaeditor.core.Request;
 import de.muenchen.enovaeditor.core.SplitPlan;
 import picocli.CommandLine.Command;
@@ -73,6 +74,16 @@ final class CheckCommand implements Callable<Integer> {
             out.println("HTML-Vorschau: " + editor.writePreview(message));
         }
 
+        List<Parcel> parcels = editor.parcels(message);
+
+        if (!parcels.isEmpty()) {
+            out.println("Grundstücke (Nummern für Teilentscheidungen mit --decision ERSUCHEN=ENTSCHEIDUNG@NUMMER):");
+
+            for (Parcel parcel : parcels) {
+                out.println("  " + parcel.number() + "  " + parcel.description());
+            }
+        }
+
         out.println("Ersuchen:");
 
         int position = 0;
@@ -135,6 +146,17 @@ final class CheckCommand implements Callable<Integer> {
         }
 
         result.put("requests", requests);
+
+        List<Object> parcels = new ArrayList<>();
+
+        for (Parcel parcel : editor.parcels(message)) {
+            Map<String, Object> entry = new LinkedHashMap<>();
+            entry.put("number", parcel.number());
+            entry.put("description", parcel.description());
+            parcels.add(entry);
+        }
+
+        result.put("parcels", parcels);
         result.put("validation", JsonResults.validation(message.validation()));
 
         return result;

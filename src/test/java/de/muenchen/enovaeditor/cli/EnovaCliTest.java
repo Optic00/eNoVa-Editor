@@ -435,6 +435,62 @@ class EnovaCliTest {
     }
 
     @Test
+    void checkListsThePropertiesForPartialDecisions() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.OK, run("check", input.toString()));
+
+        assertTrue(out.contains("  1  Aberlestraße 34, 81379 München; Gemarkung 8694, Flurstück 306/46"), out);
+        assertTrue(out.contains("  2  Huberstraße 18, 81377 München; Gemarkung 8685, Flurstück 306/46; "
+                + "Gemarkung 8685, Flurstück 307"), out);
+    }
+
+    @Test
+    void checkAsJsonListsTheProperties() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--json"));
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("\"parcels\":[{\"number\":1,\"description\":\"Aberlestra\\u00dfe 34, "), out);
+        assertTrue(out.contains("{\"number\":2,\"description\":\"Huberstra\\u00dfe 18, "), out);
+    }
+
+    @Test
+    void answerWritesPartialDecisionsPerProperty() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia", "--no-html",
+                "--decision", "011=019",
+                "--decision", "012=021@1",
+                "--decision", "012=022@2",
+                "--decision", "013=023@2,1"), err);
+
+        assertEquals(List.of("019", "021", "022", "023"), decisionCodes(work.resolve(ANSWER_BASE + ".xml")));
+    }
+
+    @Test
+    void answerRejectsMalformedAndIncompletePropertyScopes() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        for (String malformed : List.of("012=021@", "012=021@0", "012=021@1,,2", "012=021@a")) {
+            assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                    "--file-number", "AZ-81", "--caseworker", "Antonia",
+                    "--decision", "011=019", "--decision", malformed, "--decision", "013=023"));
+            assertTrue(err.contains("nicht als Nummern ab 1 angegeben"), malformed + ": " + err);
+        }
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021@1", "--decision", "013=023"));
+        assertTrue(err.contains("decken nicht alle Grundstücke ab"), err);
+        assertTrue(err.contains("  Grundstücke ohne Entscheidung: 2"), err);
+
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
     void answerWithoutFileNumberIsAUsageError() throws Exception {
         Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
 
