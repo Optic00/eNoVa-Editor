@@ -1,0 +1,362 @@
+package de.muenchen.enovaeditor.cli;
+
+import de.muenchen.enovaeditor.core.EditorHome;
+import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.TestHome;
+import de.muenchen.enovaeditor.core.ValidationFinding;
+import de.muenchen.enovaeditor.xml.XPathReader;
+import de.muenchen.enovaeditor.xml.XmlLoader;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.w3c.dom.Node;
+
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class EnovaCliTest {
+
+    private static final String SEVERAL_REQUESTS = "xjustiz_nachricht_beispiel_ersuchenSachentscheidung_mehrfach.xml";
+    private static final String ANSWER_BASE =
+            "xjustiz_nachricht_beispiel_ersuchenSachentscheidung_mehrfach-Output-" + TestHome.TIMESTAMP;
+    private static final String MIXED = "xjustiz_nachricht-Test2.xml";
+    private static final String SPLIT_BASE = "xjustiz_nachricht-Test2-Split-" + TestHome.TIMESTAMP;
+
+    @TempDir
+    Path tempDir;
+
+    private EditorHome home;
+    private Path work;
+    private EditorFactory factory;
+    private String out;
+    private String err;
+
+    @BeforeEach
+    void setUp() {
+        home = TestHome.create(tempDir);
+        work = tempDir.resolve("work");
+        factory = () -> EnovaEditor.load(home, TestHome.CLOCK);
+    }
+
+    @Test
+    void helpListsTheCommands() {
+        assertEquals(ExitCodes.OK, run("--help"));
+
+        assertTrue(out.contains("check"), out);
+        assertTrue(out.contains("answer"), out);
+        assertTrue(out.contains("split"), out);
+        assertEquals("", err);
+    }
+
+    @Test
+    void versionComesFromTheManufacturerInformation() {
+        assertEquals(ExitCodes.OK, run("--version"));
+
+        assertTrue(out.startsWith("LHM-eNoVA-Generator "), out);
+    }
+
+    @Test
+    void callWithoutCommandIsAUsageError() {
+        assertEquals(ExitCodes.USAGE, run());
+
+        assertTrue(err.contains("Es wurde kein Befehl angegeben."), err);
+    }
+
+    @Test
+    void unknownOptionIsAUsageError() {
+        assertEquals(ExitCodes.USAGE, run("check", "--gibt-es-nicht", "datei.xml"));
+    }
+
+    @Test
+    void checkShowsRequestsAndWritesNothing() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.OK, run("check", input.toString()));
+
+        assertTrue(out.contains("Datei: " + input), out);
+        assertTrue(out.contains("Aufteilbar: "), out);
+        assertTrue(out.contains("  011  "), out);
+        assertTrue(out.contains("Zulässige Entscheidungen: 019, 020, 031, 032, 033"), out);
+        assertTrue(out.contains("Prüfung der Nachricht: nicht durchgeführt"), out);
+        assertEquals("", err);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void checkWithPreviewWritesTheHtmlFile() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+        Path preview = work.resolve("xjustiz_nachricht-Test2-" + TestHome.TIMESTAMP + ".htm");
+
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--preview"));
+
+        assertTrue(out.contains("Aufteilbar: ja, in 4 Einzeldateien"), out);
+        assertTrue(out.contains("HTML-Vorschau: " + preview), out);
+        assertTrue(Files.exists(preview));
+    }
+
+    @Test
+    void checkReportsFindingsOfAValidatorWithoutFailing() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        factory = () -> EnovaEditor.load(home, TestHome.CLOCK).withValidators(List.of(
+                (document, kind) -> List.of(new ValidationFinding("Element fehlt", 12, 4))));
+
+        assertEquals(ExitCodes.OK, run("check", input.toString()));
+
+        assertTrue(out.contains("Prüfung der Nachricht: 1 Befund(e)"), out);
+        assertTrue(out.contains("  Zeile 12, Spalte 4: Element fehlt"), out);
+    }
+
+    @Test
+    void checkFailsForAFileThatIsNotARequest() throws Exception {
+        Path input = Files.writeString(Files.createDirectories(work).resolve("anderes.xml"), "<brief/>");
+
+        assertEquals(ExitCodes.FAILED, run("check", input.toString()));
+
+        assertTrue(err.startsWith("Fehler: "), err);
+        assertEquals("", out);
+    }
+
+    @Test
+    void brokenConfigurationIsReportedLikeAnyOtherError() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Files.delete(home.applicationDirectory().resolve("sender-config.xml"));
+
+        assertEquals(ExitCodes.FAILED, run("check", input.toString()));
+
+        assertTrue(err.contains("Fehler: Die Datei \"sender-config.xml\" wurde nicht gefunden."), err);
+        assertTrue(err.contains("  Datei: " + home.applicationDirectory().resolve("sender-config.xml")), err);
+        assertFalse(err.contains("\tat "), err);
+    }
+
+    @Test
+    void stacktraceIsOnlyPrintedOnRequest() throws Exception {
+        assertEquals(ExitCodes.FAILED, run("check", work.resolve("fehlt.xml").toString(), "--stacktrace"));
+
+        assertTrue(err.contains("\tat "), err);
+    }
+
+    @Test
+    void answerWritesXmlAndHtmlInTheGivenOrder() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(),
+                "--file-number", "AZ-81",
+                "--caseworker", "Antonia",
+                "--decision", "013=023",
+                "--decision", "011=019",
+                "--omit", "012"));
+
+        Path xml = work.resolve(ANSWER_BASE + ".xml");
+        Path html = work.resolve(ANSWER_BASE + ".htm");
+
+        assertTrue(out.contains("Antwort: " + xml), out);
+        assertTrue(out.contains("HTML-Ansicht: " + html), out);
+        assertEquals("", err);
+        assertTrue(Files.exists(html));
+        assertEquals(List.of("023", "019"), new XPathReader().findNodes(
+                        new XmlLoader().load(xml.toFile()),
+                        "/tns:nachricht.enova.entscheidung.2900003/tns:fachdaten"
+                                + "/tns:auswahl_GegenstandDerNachricht/tns:sachentscheidung"
+                                + "/tns:sachentscheidung/code")
+                .stream().map(Node::getTextContent).toList());
+    }
+
+    @Test
+    void answerWithoutHtml() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia", "--no-html",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertTrue(Files.exists(work.resolve(ANSWER_BASE + ".xml")));
+        assertFalse(Files.exists(work.resolve(ANSWER_BASE + ".htm")));
+        assertFalse(out.contains("HTML-Ansicht"), out);
+    }
+
+    @Test
+    void answerNeedsADecisionForEveryRequestOfTheMessage() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "013=023"));
+
+        assertTrue(err.contains("Für ein Ersuchen der Nachricht ist keine Entscheidung angegeben."), err);
+        assertTrue(err.contains("  Request-Code: 012"), err);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void answerRejectsMalformedAndContradictoryDecisions() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia", "--decision", "011"));
+        assertTrue(err.contains("hat nicht die Form ERSUCHEN=ENTSCHEIDUNG"), err);
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--omit", "011"));
+        assertTrue(err.contains("zugleich mit --decision beantwortet und mit --omit weggelassen"), err);
+
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void answerWithoutFileNumberIsAUsageError() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+
+        assertEquals(ExitCodes.USAGE, run("answer", input.toString(), "--decision", "011=019"));
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void answerNeedsTheCaseworkerWhenSeveralAreConfigured() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        String[] decisions = {"--decision", "011=019", "--decision", "012=021", "--decision", "013=023"};
+
+        assertEquals(ExitCodes.FAILED, run(concat(
+                new String[]{"answer", input.toString(), "--file-number", "AZ-81"}, decisions)));
+        assertTrue(err.contains("Die Sachbearbeitung ist nicht angegeben."), err);
+        assertTrue(err.contains("  Vorhandene Einträge: Bürgermeister, Antonia, Chef"), err);
+
+        assertEquals(ExitCodes.FAILED, run(concat(
+                new String[]{"answer", input.toString(), "--file-number", "AZ-81", "--caseworker", "Niemand"},
+                decisions)));
+        assertTrue(err.contains("Die Sachbearbeitung wurde in den Kontaktdaten nicht gefunden."), err);
+
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void answerUsesThePersonalContactWithoutAskingForAName() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Path installationFile = home.applicationDirectory().resolve("caseworkers.xml");
+        Path userFile = home.userDirectory().resolve("caseworkers.xml");
+
+        // Die persönliche Datei besteht aus genau einem der ausgelieferten Einträge.
+        String delivered = Files.readString(installationFile);
+        int start = delivered.indexOf("<entry name=\"Antonia\">");
+        int end = delivered.indexOf("</entry>", start) + "</entry>".length();
+        Files.writeString(userFile, "<caseworkers xmlns:tns=\"http://www.xjustiz.de\">"
+                + delivered.substring(start, end) + "</caseworkers>");
+        Files.delete(installationFile);
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--file-number", "AZ-81", "--no-html",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"), () -> err);
+
+        // Ein unbrauchbarer persönlicher Eintrag wird gemeldet, die Datei bleibt unangetastet.
+        Files.writeString(userFile, "kein XML");
+
+        assertEquals(ExitCodes.FAILED, run("answer", input.toString(), "--file-number", "AZ-82", "--no-html",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+        assertTrue(err.contains("Die persönlichen Kontaktdaten konnten nicht geladen werden."), err);
+        assertEquals("kein XML", Files.readString(userFile));
+    }
+
+    @Test
+    void answerWithFailedHtmlViewIsAPartialSuccess() throws Exception {
+        Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
+        Files.delete(home.applicationDirectory().resolve("Output.htm"));
+
+        assertEquals(ExitCodes.PARTIAL, run("answer", input.toString(),
+                "--file-number", "AZ-81", "--caseworker", "Antonia",
+                "--decision", "011=019", "--decision", "012=021", "--decision", "013=023"));
+
+        assertTrue(out.contains("Antwort: " + work.resolve(ANSWER_BASE + ".xml")), out);
+        assertTrue(err.contains("Die Antwort-XML wurde erfolgreich gespeichert."), err);
+        assertTrue(err.contains("Fehler: Die Datei \"Output.htm\" wurde nicht gefunden."), err);
+        assertTrue(Files.exists(work.resolve(ANSWER_BASE + ".xml")));
+    }
+
+    @Test
+    void splitWritesTheNumberedFiles() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+
+        assertEquals(ExitCodes.OK, run("split", input.toString()));
+
+        assertTrue(out.contains("Die XML-Datei enthält 3 Flurstücke."), out);
+
+        for (int i = 1; i <= 4; i++) {
+            Path file = work.resolve(SPLIT_BASE + "-0" + i + ".xml");
+
+            assertTrue(out.contains("Gespeichert: " + file), out);
+            assertTrue(Files.exists(file));
+        }
+    }
+
+    @Test
+    void splitDryRunWritesNothing() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+
+        assertEquals(ExitCodes.OK, run("split", input.toString(), "--dry-run"));
+
+        assertTrue(out.contains("Es würden 4 Einzeldateien erstellt."), out);
+        assertEquals(List.of(input), filesInWork());
+    }
+
+    @Test
+    void splitOfAMessageWithOneFlurstueckFails() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+        assertEquals(ExitCodes.OK, run("split", input.toString()));
+        Path part = work.resolve(SPLIT_BASE + "-01.xml");
+
+        assertEquals(ExitCodes.OK, run("check", part.toString()));
+        assertTrue(out.contains("Aufteilbar: nein"), out);
+
+        assertEquals(ExitCodes.FAILED, run("split", part.toString()));
+        assertTrue(err.contains("Fehler: Die XML-Datei enthält nicht mehrere Flurstücke."), err);
+    }
+
+    @Test
+    void splitThatStopsHalfwayIsAPartialSuccess() throws Exception {
+        Path input = TestHome.copyDemoMessage(MIXED, work);
+        Files.writeString(work.resolve(SPLIT_BASE + "-02.xml"), "belegt");
+
+        assertEquals(ExitCodes.PARTIAL, run("split", input.toString()));
+
+        assertTrue(err.contains("Fehler: Die Aufteilung wurde nur teilweise gespeichert."), err);
+        assertTrue(err.contains("  Bereits gespeicherte Datei: " + work.resolve(SPLIT_BASE + "-01.xml")), err);
+        assertTrue(err.contains("weil die Zieldatei bereits existiert"), err);
+    }
+
+    @Test
+    void relativePathsAreResolvedAgainstTheWorkingDirectory() {
+        assertEquals(ExitCodes.FAILED, run("check", "gibt-es-nicht.xml"));
+
+        assertTrue(err.contains("  Datei: " + Path.of("gibt-es-nicht.xml").toAbsolutePath()), err);
+    }
+
+    private int run(String... args) {
+        StringWriter outWriter = new StringWriter();
+        StringWriter errWriter = new StringWriter();
+
+        int exitCode = EnovaCli.execute(factory, new PrintWriter(outWriter), new PrintWriter(errWriter), args);
+
+        out = outWriter.toString();
+        err = errWriter.toString();
+
+        return exitCode;
+    }
+
+    private List<Path> filesInWork() throws Exception {
+        try (var files = Files.list(work)) {
+            return files.sorted().toList();
+        }
+    }
+
+    private static String[] concat(String[] first, String[] second) {
+        String[] result = new String[first.length + second.length];
+        System.arraycopy(first, 0, result, 0, first.length);
+        System.arraycopy(second, 0, result, first.length, second.length);
+        return result;
+    }
+}

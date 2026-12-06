@@ -1,0 +1,213 @@
+package de.muenchen.enovaeditor.cli;
+
+import de.muenchen.enovaeditor.config.caseworker.CaseworkerEntry;
+import de.muenchen.enovaeditor.core.AnswerRequest;
+import de.muenchen.enovaeditor.core.CaseworkerContacts;
+import de.muenchen.enovaeditor.core.DecisionChoice;
+import de.muenchen.enovaeditor.core.EnovaEditor;
+import de.muenchen.enovaeditor.core.OpenedMessage;
+import de.muenchen.enovaeditor.core.SavedAnswer;
+import de.muenchen.enovaeditor.error.AppException;
+import de.muenchen.enovaeditor.error.ErrorDetail;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+import picocli.CommandLine.ParentCommand;
+
+import java.io.PrintWriter;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.stream.Collectors;
+
+@Command(
+        name = "answer",
+        description = "Erzeugt die Antwort auf eine Nachricht und speichert sie neben der Datei.",
+        synopsisHeading = "Aufruf: ",
+        descriptionHeading = "%n",
+        parameterListHeading = "%nParameter:%n",
+        optionListHeading = "%nOptionen:%n"
+)
+final class AnswerCommand implements Callable<Integer> {
+
+    @ParentCommand
+    private EnovaCli cli;
+
+    @Parameters(paramLabel = "DATEI", description = "XJustiz-Nachricht mit Ersuchen um Sachentscheidung.")
+    private Path file;
+
+    @Option(names = "--file-number", required = true, paramLabel = "AKTENZEICHEN",
+            description = "Aktenzeichen der Behörde.")
+    private String fileNumber;
+
+    @Option(names = "--caseworker", paramLabel = "NAME",
+            description = "Name der Sachbearbeitung, wie er in den Kontaktdaten steht. "
+                    + "Kann entfallen, wenn persönliche Kontaktdaten hinterlegt sind.")
+    private String caseworker;
+
+    @Option(names = "--decision", paramLabel = "ERSUCHEN=ENTSCHEIDUNG",
+            description = "Sachentscheidung zu einem Ersuchen, zum Beispiel 011=019. Je Ersuchen einmal angeben. "
+                    + "Die Reihenfolge der Angaben ist die Reihenfolge in der Antwort.")
+    private List<String> decisions = new ArrayList<>();
+
+    @Option(names = "--omit", paramLabel = "ERSUCHEN",
+            description = "Ersuchen der Nachricht, das ausdrücklich nicht beantwortet wird.")
+    private List<String> omitted = new ArrayList<>();
+
+    @Option(names = "--no-html",
+            description = "Erzeugt keine HTML-Ansicht der Antwort.")
+    private boolean noHtml;
+
+    @Override
+    public Integer call() throws Exception {
+        PrintWriter out = cli.out();
+        EnovaEditor editor = cli.editor();
+
+        OpenedMessage message = editor.open(file.toAbsolutePath().normalize());
+
+        // Scheitert wie in der Oberfläche, wenn ein Ersuchen der Nachricht nicht konfiguriert ist.
+        editor.requests(message);
+
+        List<DecisionChoice> choices = parseDecisions();
+        requireDecisionForEveryRequest(message, choices);
+
+        CaseworkerContacts.Result contacts = editor.caseworkers().read();
+
+        SavedAnswer answer = editor.writeAnswer(message, new AnswerRequest(
+                fileNumber,
+                selectCaseworker(contacts).name(),
+                contacts.file(),
+                choices
+        ));
+
+        out.println("Antwort: " + answer.xmlPath());
+        cli.printValidation("der Antwort", answer.validation());
+
+        if (noHtml) {
+            return ExitCodes.OK;
+        }
+
+        try {
+            out.println("HTML-Ansicht: " + editor.writeAnswerPreview(answer));
+        } catch (AppException exception) {
+            cli.err().println("Die Antwort-XML wurde erfolgreich gespeichert. "
+                    + "Die HTML-Ansicht konnte nicht erstellt werden.");
+            ProblemPrinter.print(cli.err(), exception, cli.stackTrace());
+
+            return ExitCodes.PARTIAL;
+        }
+
+        return ExitCodes.OK;
+    }
+
+    private List<DecisionChoice> parseDecisions() throws AppException {
+        List<DecisionChoice> choices = new ArrayList<>();
+
+        for (String decision : decisions) {
+            int separator = decision.indexOf('=');
+
+            if (separator <= 0 || separator == decision.length() - 1) {
+                throw new AppException(
+                        "Die Angabe zu --decision hat nicht die Form ERSUCHEN=ENTSCHEIDUNG.",
+                        List.of(new ErrorDetail("Angabe", decision))
+                );
+            }
+
+            choices.add(new DecisionChoice(
+                    decision.substring(0, separator).trim(),
+                    decision.substring(separator + 1).trim()
+            ));
+        }
+
+        return choices;
+    }
+
+    // In der Oberfläche steht jedes Ersuchen sichtbar im Formular. Hier darf keines unbemerkt fehlen.
+    private void requireDecisionForEveryRequest(OpenedMessage message, List<DecisionChoice> choices)
+            throws AppException {
+
+        List<String> answered = choices.stream().map(DecisionChoice::requestCode).toList();
+
+        for (String omittedCode : omitted) {
+            if (answered.contains(omittedCode)) {
+                throw new AppException(
+                        "Ein Ersuchen ist zugleich mit --decision beantwortet und mit --omit weggelassen.",
+                        List.of(new ErrorDetail("Request-Code", omittedCode))
+                );
+            }
+        }
+
+        for (String requestCode : message.requestCodes()) {
+            if (!answered.contains(requestCode) && !omitted.contains(requestCode)) {
+                throw new AppException(
+                        "Für ein Ersuchen der Nachricht ist keine Entscheidung angegeben. "
+                                + "Geben Sie sie mit --decision an oder lassen Sie das Ersuchen mit --omit ausdrücklich weg.",
+                        List.of(new ErrorDetail("Request-Code", requestCode))
+                );
+            }
+        }
+    }
+
+    private CaseworkerEntry selectCaseworker(CaseworkerContacts.Result contacts) throws AppException {
+
+        if (contacts.rejectedUserFile() != null) {
+            List<ErrorDetail> details = new ArrayList<>();
+            details.add(new ErrorDetail("Datei", contacts.rejectedUserFile().toString()));
+
+            if (contacts.problem() != null) {
+                details.add(new ErrorDetail("Ursache", contacts.problem().getMessage()));
+            }
+
+            throw new AppException(
+                    contacts.problem() != null
+                            ? "Die persönlichen Kontaktdaten konnten nicht geladen werden."
+                            : "Die persönlichen Kontaktdaten enthalten mehr als einen Eintrag.",
+                    details,
+                    contacts.problem()
+            );
+        }
+
+        if (contacts.entries().isEmpty()) {
+            throw new AppException(
+                    "Es sind keine Kontaktdaten der Sachbearbeitung vorhanden.",
+                    List.of()
+            );
+        }
+
+        if (caseworker == null) {
+            if (contacts.isPersonalContact()) {
+                return contacts.entries().getFirst();
+            }
+
+            throw new AppException(
+                    "Die Sachbearbeitung ist nicht angegeben. Geben Sie sie mit --caseworker an.",
+                    List.of(
+                            new ErrorDetail("Datei", contacts.file().toString()),
+                            new ErrorDetail("Vorhandene Einträge", names(contacts))
+                    )
+            );
+        }
+
+        for (CaseworkerEntry entry : contacts.entries()) {
+            if (entry.name().equals(caseworker)) {
+                return entry;
+            }
+        }
+
+        throw new AppException(
+                "Die Sachbearbeitung wurde in den Kontaktdaten nicht gefunden.",
+                List.of(
+                        new ErrorDetail("Angabe", caseworker),
+                        new ErrorDetail("Datei", contacts.file().toString()),
+                        new ErrorDetail("Vorhandene Einträge", names(contacts))
+                )
+        );
+    }
+
+    private static String names(CaseworkerContacts.Result contacts) {
+        return contacts.entries().stream()
+                .map(CaseworkerEntry::name)
+                .collect(Collectors.joining(", "));
+    }
+}
