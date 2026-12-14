@@ -99,28 +99,16 @@
 				<tns:beteiligter>
 					<tns:beteiligtennummer>2</tns:beteiligtennummer>
 					<tns:auswahl_beteiligter>
-						<tns:natuerlichePerson>
-							<tns:vollerName>
-								<tns:vorname>Max</tns:vorname>
-								<tns:nachname>Besitzer</tns:nachname>
-							</tns:vollerName>
-							<tns:geburt>
-								<tns:geburtsdatum>1965-08-13</tns:geburtsdatum>
-							</tns:geburt>
-							<tns:anschrift><!-- 017='Privatanschrift' -->
-								<tns:anschriftstyp listVersionID="3.0"><!-- https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.anschriftstyp -->
-									<code>017</code>
-								</tns:anschriftstyp>
-								<tns:anschriftenzusatz>Rückgebäude</tns:anschriftenzusatz>
-								<tns:strasse>Zenettistraße</tns:strasse>
-								<tns:hausnummer>24</tns:hausnummer>
-								<tns:postleitzahl>80337</tns:postleitzahl>
+						<tns:organisation>
+							<tns:bezeichnung>
+								<tns:bezeichnung.aktuell>Grundbesitz XY GmbH</tns:bezeichnung.aktuell>
+							</tns:bezeichnung>
+							<!-- hier aus Testgründen, keine Anschrift, sondern nur Sitz! -->
+							<tns:sitz>
 								<tns:ort>München</tns:ort>
-								<tns:staat listVersionID="6.1"><!-- https://www.xrepository.de/details/urn:xoev-de:bund:bfj:codeliste:bfj.staat -->
-									<code>000</code><!-- 000='Deutschland' -->
-								</tns:staat>
-							</tns:anschrift>
-						</tns:natuerlichePerson>
+								<tns:postleitzahl>80331</tns:postleitzahl>
+							</tns:sitz>
+						</tns:organisation>
 					</tns:auswahl_beteiligter>
 				</tns:beteiligter>
 			</tns:beteiligung>
@@ -134,17 +122,16 @@
 				<tns:beteiligter>
 					<tns:beteiligtennummer>3</tns:beteiligtennummer>
 					<tns:auswahl_beteiligter>
-						<tns:natuerlichePerson>
-							<tns:vollerName>
-								<tns:vorname>Yvonne</tns:vorname>
-								<tns:nachname>Vertreterin</tns:nachname>
-							</tns:vollerName>
-							<tns:geburt>
-								<tns:geburtsdatum>1978-09-28</tns:geburtsdatum>
-							</tns:geburt>
-							<tns:anschrift><!-- 017='Privatanschrift' -->
+						<tns:ra.kanzlei>
+							<tns:bezeichnung>
+								<tns:bezeichnung.aktuell>Kanzlei Lustig und Schön</tns:bezeichnung.aktuell>
+							</tns:bezeichnung>
+							<tns:kanzleiform><!-- 002='Sozietät'-->
+								<code>002</code><!-- https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.kanzleiform  -->
+							</tns:kanzleiform>
+							<tns:anschrift><!-- 003='Dienst-/Geschäftsanschrift' -->
 								<tns:anschriftstyp listVersionID="3.0"><!-- https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.anschriftstyp -->
-									<code>017</code>
+									<code>003</code>
 								</tns:anschriftstyp>
 								<tns:strasse>Oberländerstraße</tns:strasse>
 								<tns:hausnummer>36</tns:hausnummer>
@@ -154,7 +141,16 @@
 									<code>151</code><!-- 151='Österreich' -->
 								</tns:staat>
 							</tns:anschrift>
-						</tns:natuerlichePerson>
+							<tns:anschrift><!-- 003='Dienst-/Geschäftsadresse' -->
+								<tns:anschriftstyp listVersionID="3.0"><!--https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.anschriftstyp -->
+									<code>003</code>
+								</tns:anschriftstyp>
+								<tns:strasse>Lustige Staße</tns:strasse>
+								<tns:hausnummer>1234a</tns:hausnummer>
+								<tns:postleitzahl>94724</tns:postleitzahl>
+								<tns:ort>Dortmund</tns:ort>
+							</tns:anschrift>
+						</tns:ra.kanzlei>
 					</tns:auswahl_beteiligter>
 				</tns:beteiligter>
 			</tns:beteiligung>

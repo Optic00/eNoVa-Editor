@@ -6,7 +6,7 @@
    <tns:nachrichtenkopf xjustizVersion="3.6.2"><!--In der Antwort muss der Nachrichtenkopf praktisch komplett neu geschrieben werden. 
 			Lediglich die Absenderdaten können für den Notar-Empfänger verwendet werden. 
 			Derzeit gehe ich davon aus, dass das Grundbuchamt eine eigene Nachricht bekommt, das bedeutet, dass dieses separat als Empfänger in einer eigenene XML-Datei zu benennen ist.--><!--eNoVA: Erstellungszeitpunkt wurde durch den aktuellen Systemzeitpunkt ersetzt-->
-      <tns:erstellungszeitpunkt>2026-12-04T15:39:59.9222729+01:00</tns:erstellungszeitpunkt>
+      <tns:erstellungszeitpunkt>2026-12-14T12:34:37.5063677+01:00</tns:erstellungszeitpunkt>
       <tns:absender>
          <tns:informationen><!--Type.GDS.Kommunikationspartner-->
             <tns:auswahl_kommunikationspartner><!--eNoVA: Kommunikationspartner wurde durch den Wert aus sender-config.xml ersetzt-->
@@ -21,7 +21,7 @@
          <!--eNoVA: Aktenzeichen wurde durch den Wert aus dem Eingabefeld ersetzt-->
          <tns:aktenzeichen>asdf</tns:aktenzeichen>
          <!--eNoVA: Nachrichten-ID wurde durch eine von der Anwendung neu erzeugte eindeutige Nachrichten-ID ersetzt-->
-         <tns:eigeneNachrichtenID>e90a977c-8f24-4b36-b8ce-a973f5034051</tns:eigeneNachrichtenID>
+         <tns:eigeneNachrichtenID>10c25948-7e1c-4f3f-a453-e7f2e52d5e53</tns:eigeneNachrichtenID>
          <!--TODO: Es ist zu klären, wie wir die eigene Nachrichten-ID bekommen. -->
       </tns:absender>
       <!--eNoVA: Empfängerdaten wurden aus den Daten des ursprünglichen Absenders übernommen-->
@@ -118,29 +118,16 @@
             <tns:beteiligter>
                <tns:beteiligtennummer>2</tns:beteiligtennummer>
                <tns:auswahl_beteiligter>
-                  <tns:natuerlichePerson>
-                     <tns:vollerName>
-                        <tns:vorname>Max</tns:vorname>
-                        <tns:nachname>Besitzer</tns:nachname>
-                     </tns:vollerName>
-                     <tns:geburt>
-                        <tns:geburtsdatum>1965-08-13</tns:geburtsdatum>
-                     </tns:geburt>
-                     <tns:anschrift><!-- 017='Privatanschrift' -->
-                        <tns:anschriftstyp listVersionID="3.0"><!-- https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.anschriftstyp -->
-                           <code>017</code>
-                        </tns:anschriftstyp>
-                        <tns:anschriftenzusatz>Rückgebäude</tns:anschriftenzusatz>
-                        <tns:strasse>Zenettistraße</tns:strasse>
-                        <tns:hausnummer>24</tns:hausnummer>
-                        <tns:postleitzahl>80337</tns:postleitzahl>
+                  <tns:organisation>
+                     <tns:bezeichnung>
+                        <tns:bezeichnung.aktuell>Grundbesitz XY GmbH</tns:bezeichnung.aktuell>
+                     </tns:bezeichnung>
+                     <!-- hier aus Testgründen, keine Anschrift, sondern nur Sitz! -->
+                     <tns:sitz>
                         <tns:ort>München</tns:ort>
-                        <tns:staat listVersionID="6.1"><!-- https://www.xrepository.de/details/urn:xoev-de:bund:bfj:codeliste:bfj.staat -->
-                           <code>000</code>
-                           <!-- 000='Deutschland' -->
-                        </tns:staat>
-                     </tns:anschrift>
-                  </tns:natuerlichePerson>
+                        <tns:postleitzahl>80331</tns:postleitzahl>
+                     </tns:sitz>
+                  </tns:organisation>
                </tns:auswahl_beteiligter>
             </tns:beteiligter>
          </tns:beteiligung>
@@ -155,17 +142,17 @@
             <tns:beteiligter>
                <tns:beteiligtennummer>3</tns:beteiligtennummer>
                <tns:auswahl_beteiligter>
-                  <tns:natuerlichePerson>
-                     <tns:vollerName>
-                        <tns:vorname>Yvonne</tns:vorname>
-                        <tns:nachname>Vertreterin</tns:nachname>
-                     </tns:vollerName>
-                     <tns:geburt>
-                        <tns:geburtsdatum>1978-09-28</tns:geburtsdatum>
-                     </tns:geburt>
-                     <tns:anschrift><!-- 017='Privatanschrift' -->
+                  <tns:ra.kanzlei>
+                     <tns:bezeichnung>
+                        <tns:bezeichnung.aktuell>Kanzlei Lustig und Schön</tns:bezeichnung.aktuell>
+                     </tns:bezeichnung>
+                     <tns:kanzleiform><!-- 002='Sozietät'-->
+                        <code>002</code>
+                        <!-- https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.kanzleiform  -->
+                     </tns:kanzleiform>
+                     <tns:anschrift><!-- 003='Dienst-/Geschäftsanschrift' -->
                         <tns:anschriftstyp listVersionID="3.0"><!-- https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.anschriftstyp -->
-                           <code>017</code>
+                           <code>003</code>
                         </tns:anschriftstyp>
                         <tns:strasse>Oberländerstraße</tns:strasse>
                         <tns:hausnummer>36</tns:hausnummer>
@@ -176,7 +163,16 @@
                            <!-- 151='Österreich' -->
                         </tns:staat>
                      </tns:anschrift>
-                  </tns:natuerlichePerson>
+                     <tns:anschrift><!-- 003='Dienst-/Geschäftsadresse' -->
+                        <tns:anschriftstyp listVersionID="3.0"><!--https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:gds.anschriftstyp -->
+                           <code>003</code>
+                        </tns:anschriftstyp>
+                        <tns:strasse>Lustige Staße</tns:strasse>
+                        <tns:hausnummer>1234a</tns:hausnummer>
+                        <tns:postleitzahl>94724</tns:postleitzahl>
+                        <tns:ort>Dortmund</tns:ort>
+                     </tns:anschrift>
+                  </tns:ra.kanzlei>
                </tns:auswahl_beteiligter>
             </tns:beteiligter>
          </tns:beteiligung>
@@ -266,7 +262,7 @@
                <code>019</code>
             </tns:sachentscheidung>
             <tns:hinweise_sonstige>Antwort auf die Frage: Erteilung der Genehmigung nach § 2 GrdstVG (011)</tns:hinweise_sonstige>
-            <!--eNoVA: Alle Käufer und Verkäufer wurden anhand ihrer Rollennummern als Adressaten der Sachentscheidung referenziert-->
+            <!--eNoVA: Alle Eigentümer (057), Käufer (072), Gesetzlicher Vertreter (088) und Verkäufer (168) wurden anhand ihrer Rollennummern als Adressaten der Sachentscheidung referenziert-->
             <tns:adressatDerSachentscheidung>
                <tns:ref.rollennummer>3</tns:ref.rollennummer>
             </tns:adressatDerSachentscheidung>
@@ -280,7 +276,7 @@
                <code>021</code>
             </tns:sachentscheidung>
             <tns:hinweise_sonstige>Antwort auf die Frage: Erteilung der Genehmigung nach § 2 GVO (012)</tns:hinweise_sonstige>
-            <!--eNoVA: Alle Käufer und Verkäufer wurden anhand ihrer Rollennummern als Adressaten der Sachentscheidung referenziert-->
+            <!--eNoVA: Alle Eigentümer (057), Käufer (072), Gesetzlicher Vertreter (088) und Verkäufer (168) wurden anhand ihrer Rollennummern als Adressaten der Sachentscheidung referenziert-->
             <tns:adressatDerSachentscheidung>
                <tns:ref.rollennummer>3</tns:ref.rollennummer>
             </tns:adressatDerSachentscheidung>
@@ -294,7 +290,7 @@
                <code>023</code>
             </tns:sachentscheidung>
             <tns:hinweise_sonstige>Antwort auf die Frage: Erteilung der familiengerichtlichen Genehmigung für sämtliche in der Urkunde enthaltenen genehmigungsbedürftigen Rechtsgeschäfte und hilfsweise um Erteilung eines Negativattests (013)</tns:hinweise_sonstige>
-            <!--eNoVA: Alle Käufer und Verkäufer wurden anhand ihrer Rollennummern als Adressaten der Sachentscheidung referenziert-->
+            <!--eNoVA: Alle Eigentümer (057), Käufer (072), Gesetzlicher Vertreter (088) und Verkäufer (168) wurden anhand ihrer Rollennummern als Adressaten der Sachentscheidung referenziert-->
             <tns:adressatDerSachentscheidung>
                <tns:ref.rollennummer>3</tns:ref.rollennummer>
             </tns:adressatDerSachentscheidung>

@@ -159,6 +159,21 @@
 	.wirtschaftsart-item:not(:last-child)::after {
 		content: ", ";
 	}
+
+	.grundbuchblatt-block {
+		margin-bottom: 8px;
+	}
+
+	.grundstuecksart-item:not(:last-child)::after {
+		content: ", ";
+	}
+
+	.gegenleistung-block {
+		margin-bottom: 12px;
+		padding: 10px 12px;
+		background: #f3f6f9;
+		border-radius: 3px;
+	}
 	
 	.andere_buchungsstelle {
         margin-top: 10px;
@@ -411,20 +426,7 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
+      
 
       
 		  <div class="flurstuecke">
@@ -435,7 +437,12 @@
 				<span class="label">Gemarkung:</span>
 				8694
 			  </div>
-			  <div><span class="label">Flurnummer:</span>2</div>
+			  
+				<div>
+				  <span class="label">Flurnummer:</span>
+				  2
+				</div>
+			  
 
 			  <div>
 				<span class="label">Flurstück:</span>
@@ -497,10 +504,7 @@
 				
 		  </div>  
 		  
-		  <div>
-			
-			 
-		  </div>  
+		  
 		</div>
 
 	</div>
@@ -509,20 +513,7 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
+      
 
       
 
@@ -564,10 +555,7 @@
 				
 		  </div>  
 		  
-		  <div>
-			
-			 
-		  </div>  
+		  
 		</div>
 
 	</div>
@@ -576,20 +564,7 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
+      
 
       
 
@@ -631,10 +606,7 @@
 				
 		  </div>  
 		  
-		  <div>
-			
-			 
-		  </div>  
+		  
 		</div>
 
 	</div>
@@ -643,20 +615,7 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
+      
 
       
 
@@ -698,10 +657,7 @@
 				
 		  </div>  
 		  
-		  <div>
-			
-			 
-		  </div>  
+		  
 		</div>
 
 	</div>
@@ -710,20 +666,7 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
-
-      <div>
-		
-        
-      </div>
+      
 
       
 
@@ -769,10 +712,7 @@
 				
 		  </div>  
 		  
-		  <div>
-			
-			 
-		  </div>  
+		  
 		</div>
 
 	</div>
@@ -781,30 +721,35 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		
-			<span class="label">Amtsgericht:</span>
-		
-        München
-      </div>
+      
+		<div class="grundbuchblatt-block">
+		  
+			<div><span class="label">Amtsgericht:</span>München</div>
+		  
 
-      <div>
-		
-			<span class="label">Grundbuchbezirk:</span>
-		
-        Obermenzing
-      </div>
+		  
+			<div><span class="label">Grundbuchbezirk:</span>Obermenzing</div>
+		  
 
-      <div>
-		
-			<span class="label">Grundbuchblatt:</span>
-		
-        1714
-      </div>
+		  
+			<div><span class="label">Grundbuchblatt:</span>1714</div>
+		  
+		</div>
+	  
+		<div class="grundbuchblatt-block">
+		  
+			<div><span class="label">Amtsgericht:</span>Augsburg</div>
+		  
 
-      <div><span class="label">Amtsgericht:</span>Augsburg</div>
-      <div><span class="label">Grundbuchbezirk:</span>Innenstadt</div>
-      <div><span class="label">Grundbuchblatt:</span>2789</div>
+		  
+			<div><span class="label">Grundbuchbezirk:</span>Innenstadt</div>
+		  
+
+		  
+			<div><span class="label">Grundbuchblatt:</span>2789</div>
+		  
+		</div>
+	  
 
       
 
@@ -850,14 +795,18 @@
 			München	
 		  </div>  
 		  
-		  <div>
-			
-				<span class="label">Grundstücksart:</span>
-			
-			
-				Wohngebäude, Bebaut
-			 
-		  </div>  
+		  
+			<div>
+			  <span class="label">Grundstücksart:</span>
+			  <span>
+				
+				  <span class="grundstuecksart-item">Wohngebäude</span>
+				
+				  <span class="grundstuecksart-item">Bebaut</span>
+				
+			  </span>
+			</div>
+		  
 		</div>
 
 	</div>
@@ -866,26 +815,21 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		
-			<span class="label">Amtsgericht:</span>
-		
-        München
-      </div>
+      
+		<div class="grundbuchblatt-block">
+		  
+			<div><span class="label">Amtsgericht:</span>München</div>
+		  
 
-      <div>
-		
-			<span class="label">Grundbuchbezirk:</span>
-		
-        Langwied
-      </div>
+		  
+			<div><span class="label">Grundbuchbezirk:</span>Langwied</div>
+		  
 
-      <div>
-		
-			<span class="label">Grundbuchblatt:</span>
-		
-        1715
-      </div>
+		  
+			<div><span class="label">Grundbuchblatt:</span>1715</div>
+		  
+		</div>
+	  
 
       
 		  <div class="flurstuecke">
@@ -896,6 +840,7 @@
 				<span class="label">Gemarkung:</span>
 				8685
 			  </div>
+			  
 
 			  <div>
 				<span class="label">Flurstück:</span>
@@ -924,6 +869,7 @@
 				<span class="label">Gemarkung:</span>
 				8685
 			  </div>
+			  
 
 			  <div>
 				<span class="label">Flurstück:</span>
@@ -985,14 +931,16 @@
 			München	
 		  </div>  
 		  
-		  <div>
-			
-				<span class="label">Grundstücksart:</span>
-			
-			
-				Bebaut
-			 
-		  </div>  
+		  
+			<div>
+			  <span class="label">Grundstücksart:</span>
+			  <span>
+				
+				  <span class="grundstuecksart-item">Bebaut</span>
+				
+			  </span>
+			</div>
+		  
 		</div>
 
 	</div>
@@ -1010,11 +958,29 @@
 				<span id="art">
 				    Teilungserklärung / Teilungsvertrag nach WEG
 				</span>
+		   
+	 
+
+	
 		<h3>Gegenleistung:</h3>
+	
+
+	
 		<div class="gegenleistung-block">
-		  <div><span class="label">Beschreibung:</span>Kaufpreis</div>
-		  <div><span class="label">Betrag:</span>450000 EUR</div>
+		  
+
+		  
+			<div><span class="label">Beschreibung:</span>Kaufpreis</div>
+		  
+
+		  
+			<div>
+			  <span class="label">Betrag:</span>
+			  450000 EUR
+			</div>
+		  
 		</div>
+	
 	
 	
 		<h3 id="eigentuemer">
@@ -1027,22 +993,20 @@
 
     <div class="person-block">
       
-      Max
-      Besitzer
+      
+      
+      Grundbesitz XY GmbH
+
+      <br>
+
+      
       
 
       <br>
 
-      Zenettistraße
-      24
-
-      <br>
-
-      80337
-      München
-
       
-        <br><span class="geburt">Geboren am 13.08.1965</span>
+      
+
       
       
     </div>
@@ -1071,8 +1035,8 @@
 
     <div class="person-block">
       
-      Yvonne
-      Vertreterin
+      
+      
       
 
       <br>
@@ -1085,8 +1049,6 @@
       1136
       Wien
 
-      
-        <br><span class="geburt">Geboren am 28.09.1978</span>
       
       
     </div>
