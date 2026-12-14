@@ -730,7 +730,7 @@ public class MainController {
 
                 if (empty || item == null) {
                     valueText.setText("");
-                    setText(null);
+                    setText(comboBox.getPromptText());
                     setGraphic(null);
                 } else {
                     valueText.setText(formatCodelistEntry(item));
