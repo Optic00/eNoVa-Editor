@@ -159,6 +159,21 @@
 	.wirtschaftsart-item:not(:last-child)::after {
 		content: ", ";
 	}
+
+	.grundbuchblatt-block {
+		margin-bottom: 8px;
+	}
+
+	.grundstuecksart-item:not(:last-child)::after {
+		content: ", ";
+	}
+
+	.gegenleistung-block {
+		margin-bottom: 12px;
+		padding: 10px 12px;
+		background: #f3f6f9;
+		border-radius: 3px;
+	}
 	
 	.andere_buchungsstelle {
         margin-top: 10px;
@@ -434,26 +449,21 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		{{#each xpath:tns:bundeslandfremdesGrundbuchblatt/tns:amtsgericht}}
-			<span class="label">Amtsgericht:</span>
-		{{/each}}
-        {{xpath:tns:bundeslandfremdesGrundbuchblatt/tns:amtsgericht}}
-      </div>
+      {{#each xpath:tns:bundeslandfremdesGrundbuchblatt}}
+		<div class="grundbuchblatt-block">
+		  {{#each xpath:tns:amtsgericht}}
+			<div><span class="label">Amtsgericht:</span>{{xpath:.}}</div>
+		  {{/each}}
 
-      <div>
-		{{#each xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchbezirk}}
-			<span class="label">Grundbuchbezirk:</span>
-		{{/each}}
-        {{xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchbezirk}}
-      </div>
+		  {{#each xpath:tns:grundbuchbezirk}}
+			<div><span class="label">Grundbuchbezirk:</span>{{xpath:.}}</div>
+		  {{/each}}
 
-      <div>
-		{{#each xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchblatt}}
-			<span class="label">Grundbuchblatt:</span>
-		{{/each}}
-        {{xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchblatt}}
-      </div>
+		  {{#each xpath:tns:grundbuchblatt}}
+			<div><span class="label">Grundbuchblatt:</span>{{xpath:.}}</div>
+		  {{/each}}
+		</div>
+	  {{/each}}
 
       {{#each xpath:tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:grundstueck}}
 		  <div class="flurstuecke">
@@ -464,6 +474,12 @@
 				<span class="label">Gemarkung:</span>
 				{{xpath:tns:identifikationFlurstueck/tns:gemarkungsschluessel}}
 			  </div>
+			  {{#each xpath:tns:identifikationFlurstueck/tns:flurnummer}}
+				<div>
+				  <span class="label">Flurnummer:</span>
+				  {{xpath:.}}
+				</div>
+			  {{/each}}
 
 			  <div>
 				<span class="label">Flurstück:</span>
@@ -541,14 +557,16 @@
 			{{xpath:tns:anschrift/tns:ort}}	
 		  </div>  
 		  
-		  <div>
-			{{#each xpath:tns:weitereAngabenZumGrundstueck/tns:grundstuecksart}}
-				<span class="label">Grundstücksart:</span>
-			{{/each}}
-			{{#each xpath:tns:weitereAngabenZumGrundstueck/tns:grundstuecksart}}
-				{{codelist:grundstuecksart xpath:code}}
-			{{/each}} 
-		  </div>  
+		  {{#each xpath:(tns:weitereAngabenZumGrundstueck[tns:grundstuecksart])[1]}}
+			<div>
+			  <span class="label">Grundstücksart:</span>
+			  <span>
+				{{#each xpath:../tns:weitereAngabenZumGrundstueck/tns:grundstuecksart}}
+				  <span class="grundstuecksart-item">{{codelist:grundstuecksart xpath:code}}</span>
+				{{/each}}
+			  </span>
+			</div>
+		  {{/each}}
 		</div>
 
 	</div>
@@ -572,6 +590,29 @@
 				</span>
 		   {{/each}}
 	{{/each}} 
+
+	{{#each xpath:(//tns:fachdaten/tns:gegenleistung)[1]}}
+		<h3>Gegenleistung:</h3>
+	{{/each}}
+
+	{{#each xpath://tns:fachdaten/tns:gegenleistung}}
+		<div class="gegenleistung-block">
+		  {{#each xpath:tns:artDerGegenleistung/code}}
+			<div><span class="label">Art der Gegenleistung (Code):</span>{{xpath:.}}</div>
+		  {{/each}}
+
+		  {{#each xpath:tns:freitext}}
+			<div><span class="label">Beschreibung:</span>{{xpath:.}}</div>
+		  {{/each}}
+
+		  {{#each xpath:tns:betrag/tns:zahl}}
+			<div>
+			  <span class="label">Betrag:</span>
+			  {{xpath:concat(normalize-space(.), ' ', (../tns:auswahl_waehrung/tns:waehrung/code | ../tns:auswahl_waehrung/tns:historischeWaehrung | ../tns:auswahl_waehrung/tns:elektronischeWaehrung))}}
+			</div>
+		  {{/each}}
+		</div>
+	{{/each}}
 	
 	{{#each xpath:(//tns:beteiligung[
     tns:rolle/tns:rollenbezeichnung/code='057'

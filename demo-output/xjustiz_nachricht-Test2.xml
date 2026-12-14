@@ -231,6 +231,7 @@
 						<tns:flurstuecke><!--Achtung, dies ist ein Flurstück! Das Element ist hier mehrfach zulässig. Dies macht aber nur einen Sinn, wenn diese Flurstücke auf dem selben Grundbuchblatt notiert sind, siehe "bundeslandfremdesGrundbuchblatt" -->
 							<tns:identifikationFlurstueck>
 								<tns:gemarkungsschluessel>8694</tns:gemarkungsschluessel>
+								<tns:flurnummer>2</tns:flurnummer>
 								<tns:flurstuecksnummer>
 									<tns:zaehler>306</tns:zaehler><!-- Auch bekannt unter 'Stammnummer'-->
 									<tns:nenner>46</tns:nenner><!--Optional, hauptsächt vorhanden, wenn das Grundstück igrendwann geteilt wurde. Auch als 'Bruchteilsnummer' bekannt -->
@@ -335,6 +336,11 @@
 					<code>003</code>
 				</tns:grundstuecksart>
 			</tns:weitereAngabenZumGrundstueck>
+			<tns:weitereAngabenZumGrundstueck>
+				<tns:grundstuecksart listVersionID="1.1">
+					<code>002</code>
+				</tns:grundstuecksart>
+			</tns:weitereAngabenZumGrundstueck>
 			<tns:grundbuchart listVersionID="1.0"><!-- https://www.xrepository.de/details/urn:xoev-de:xjustiz:codeliste:dabag.grundbuchart -->
 				<code>009</code><!--009='Grundstücksgrundbuch'-->
 			</tns:grundbuchart>
@@ -342,6 +348,11 @@
 				<tns:amtsgericht>München</tns:amtsgericht>
 				<tns:grundbuchbezirk>Obermenzing</tns:grundbuchbezirk>
 				<tns:grundbuchblatt>1714</tns:grundbuchblatt>
+			</tns:bundeslandfremdesGrundbuchblatt>
+			<tns:bundeslandfremdesGrundbuchblatt>
+				<tns:amtsgericht>Augsburg</tns:amtsgericht>
+				<tns:grundbuchbezirk>Innenstadt</tns:grundbuchbezirk>
+				<tns:grundbuchblatt>2789</tns:grundbuchblatt>
 			</tns:bundeslandfremdesGrundbuchblatt>
 		</tns:beschreibungDesBetroffenenRechts>
 		<tns:beschreibungDesBetroffenenRechts> 
@@ -408,6 +419,17 @@
 			</tns:art>
 			<tns:freitext>Teilungserklärung / Teilungsvertrag nach WEG</tns:freitext>
 		</tns:artDesRechtsgeschaefts>
+		<tns:gegenleistung>
+			<tns:freitext>Kaufpreis</tns:freitext>
+			<tns:betrag>
+				<tns:zahl>450000</tns:zahl>
+				<tns:auswahl_waehrung>
+					<tns:waehrung listVersionID="1.0">
+						<code>EUR</code>
+					</tns:waehrung>
+				</tns:auswahl_waehrung>
+			</tns:betrag>
+		</tns:gegenleistung>
 		<!-- <tns:erwerber_veraeusserer> wird anscheinend im normalen Verkehr nicht benötigt, da im Grunddatensatz bereits Erwerber und Veräußerer genannt werden. Der Sinn von <tns:erwerber_veraeusserer> scheint darin zu bestehen, wenn es mehrere Erwerber und/oder Veräußerer gibt die jeweiligen Anteile genannt werden können. Selbiges gilt bei Teilverkäufen. -->
 	</tns:fachdaten>
 </tns:nachricht.enova.entscheidung.2900003>

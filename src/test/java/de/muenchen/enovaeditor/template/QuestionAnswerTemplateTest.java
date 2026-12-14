@@ -197,6 +197,58 @@ class QuestionAnswerTemplateTest {
         }
     }
 
+    @Test
+    void displaysEveryForeignLandRegisterSheetInBothViews() throws Exception {
+        for (boolean outgoing : List.of(false, true)) {
+            Document document = new XmlLoader().load(outgoing ? PROPERTY_OUTPUT : PROPERTY_INPUT);
+            TemplateSource template = outgoing ? templateLoader.loadOutputTemplate() : templateLoader.loadInputTemplate();
+            String html = renderer.render(template, document);
+
+            assertTrue(html.contains("Augsburg"));
+            assertTrue(html.contains("Innenstadt"));
+            assertTrue(html.contains("2789"));
+            assertEquals(3, count(html, "class=\"grundbuchblatt-block\""));
+        }
+    }
+
+    @Test
+    void displaysMultiplePropertyTypesTogetherInBothViews() throws Exception {
+        for (boolean outgoing : List.of(false, true)) {
+            Document document = new XmlLoader().load(outgoing ? PROPERTY_OUTPUT : PROPERTY_INPUT);
+            TemplateSource template = outgoing ? templateLoader.loadOutputTemplate() : templateLoader.loadInputTemplate();
+            String html = renderer.render(template, document);
+
+            assertTrue(html.matches("(?s).*Grundstücksart:</span>\\s*<span>\\s*"
+                    + "<span class=\"grundstuecksart-item\">Wohngebäude</span>\\s*"
+                    + "<span class=\"grundstuecksart-item\">Bebaut</span>\\s*</span>.*"));
+            assertEquals(2, count(html, "Grundstücksart:</span>"));
+        }
+    }
+
+    @Test
+    void displaysConsiderationAndPurchasePriceInBothViews() throws Exception {
+        for (boolean outgoing : List.of(false, true)) {
+            Document document = new XmlLoader().load(outgoing ? PROPERTY_OUTPUT : PROPERTY_INPUT);
+            TemplateSource template = outgoing ? templateLoader.loadOutputTemplate() : templateLoader.loadInputTemplate();
+            String html = renderer.render(template, document);
+
+            assertTrue(html.contains("Gegenleistung:"));
+            assertTrue(html.contains("Kaufpreis"));
+            assertTrue(html.matches("(?s).*Betrag:</span>\\s*450000 EUR.*"));
+        }
+    }
+
+    @Test
+    void displaysFlurnummerForEachFlurstueckInBothViews() throws Exception {
+        for (boolean outgoing : List.of(false, true)) {
+            Document document = new XmlLoader().load(outgoing ? PROPERTY_OUTPUT : PROPERTY_INPUT);
+            TemplateSource template = outgoing ? templateLoader.loadOutputTemplate() : templateLoader.loadInputTemplate();
+            String html = renderer.render(template, document);
+
+            assertTrue(html.matches("(?s).*Flurnummer:</span>\\s*2.*"));
+        }
+    }
+
     private Document transform(Document input, List<DecisionAnswer> decisions) throws Exception {
         return new AnswerTransformer().transform(input, new AnswerParameters(
                 "AZ-81", "message-81", new ManufacturerInfo("eNoVA", "München", "1.0"),
