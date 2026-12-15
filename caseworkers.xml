@@ -7,6 +7,7 @@
             <tns:natuerlichePerson>
                 <tns:vollerName> <!-- Type.GDS.NameNatuerlichePerson -->
                     <tns:vorname>Hubert</tns:vorname>
+					<tns:namensvorsatz>von</tns:namensvorsatz>
                     <tns:nachname>Bewiesen</tns:nachname>
                 </tns:vollerName>
                 <tns:anschrift><!-- 003='Dienst-/Geschäftsadresse' -->
@@ -44,6 +45,7 @@
             <tns:natuerlichePerson>
                 <tns:vollerName> <!-- Type.GDS.NameNatuerlichePerson -->
                     <tns:vorname>Antonia</tns:vorname>
+					<tns:titel>Oberverwaltungsrätin Dr.</tns:titel>
                     <tns:nachname>Allenthaler</tns:nachname>
                 </tns:vollerName>
                 <tns:anschrift><!-- 003='Dienst-/Geschäftsadresse' -->
@@ -74,6 +76,7 @@
                 <tns:vollerName> <!-- Type.GDS.NameNatuerlichePerson -->
                     <tns:vorname>Herbert</tns:vorname>
                     <tns:nachname>Allenthaler</tns:nachname>
+					<tns:namenszusatz>M. Sc.</tns:namenszusatz>
                 </tns:vollerName>
                 <tns:anschrift><!-- 003='Dienst-/Geschäftsadresse' -->
                     <tns:anschriftstyp

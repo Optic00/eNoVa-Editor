@@ -6,7 +6,7 @@
    <tns:nachrichtenkopf xjustizVersion="3.6.2"><!--In der Antwort muss der Nachrichtenkopf praktisch komplett neu geschrieben werden. 
 			Lediglich die Absenderdaten können für den Notar-Empfänger verwendet werden. 
 			Derzeit gehe ich davon aus, dass das Grundbuchamt eine eigene Nachricht bekommt, das bedeutet, dass dieses separat als Empfänger in einer eigenene XML-Datei zu benennen ist.--><!--eNoVA: Erstellungszeitpunkt wurde durch den aktuellen Systemzeitpunkt ersetzt-->
-      <tns:erstellungszeitpunkt>2026-12-14T12:34:37.5063677+01:00</tns:erstellungszeitpunkt>
+      <tns:erstellungszeitpunkt>2026-12-15T09:40:37.6410111+01:00</tns:erstellungszeitpunkt>
       <tns:absender>
          <tns:informationen><!--Type.GDS.Kommunikationspartner-->
             <tns:auswahl_kommunikationspartner><!--eNoVA: Kommunikationspartner wurde durch den Wert aus sender-config.xml ersetzt-->
@@ -21,7 +21,7 @@
          <!--eNoVA: Aktenzeichen wurde durch den Wert aus dem Eingabefeld ersetzt-->
          <tns:aktenzeichen>asdf</tns:aktenzeichen>
          <!--eNoVA: Nachrichten-ID wurde durch eine von der Anwendung neu erzeugte eindeutige Nachrichten-ID ersetzt-->
-         <tns:eigeneNachrichtenID>10c25948-7e1c-4f3f-a453-e7f2e52d5e53</tns:eigeneNachrichtenID>
+         <tns:eigeneNachrichtenID>39fa29d2-2bca-45f7-86c0-09825411173b</tns:eigeneNachrichtenID>
          <!--TODO: Es ist zu klären, wie wir die eigene Nachrichten-ID bekommen. -->
       </tns:absender>
       <!--eNoVA: Empfängerdaten wurden aus den Daten des ursprünglichen Absenders übernommen-->
@@ -190,6 +190,7 @@
                   <tns:natuerlichePerson>
                      <tns:vollerName><!-- Type.GDS.NameNatuerlichePerson -->
                         <tns:vorname>Antonia</tns:vorname>
+                        <tns:titel>Oberverwaltungsrätin Dr.</tns:titel>
                         <tns:nachname>Allenthaler</tns:nachname>
                      </tns:vollerName>
                      <tns:anschrift><!-- 003='Dienst-/Geschäftsadresse' -->
