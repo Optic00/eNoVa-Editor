@@ -38,7 +38,7 @@ public final class OutputPathUtil {
         Path basePath = createOutputBasePath(inputPath, fileNameSuffix);
 
         Path xmlPath = basePath.resolveSibling(
-                basePath.getFileName() + ".xml"
+                basePath.getFileName() + "_an_Notar.xml"
         );
 
         Path htmlPath = basePath.resolveSibling(
