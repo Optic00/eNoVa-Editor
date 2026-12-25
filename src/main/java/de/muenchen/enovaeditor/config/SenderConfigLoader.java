@@ -14,6 +14,9 @@ public class SenderConfigLoader {
 
     private static final String CONFIG_FILE = "sender-config.xml";
 
+    // Eintrag der ausgelieferten Datei, solange die Behörde ihren Namen noch nicht hinterlegt hat.
+    private static final String PLACEHOLDER = "Behördenname in sender-config.xml eintragen";
+
     private final XmlLoader xmlLoader = new XmlLoader();
 
     // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
@@ -58,6 +61,20 @@ public class SenderConfigLoader {
         }
 
         return senderName.trim();
+    }
+
+    /** Verhindert, dass eine Antwort den Platzhalter der ausgelieferten Datei als Absender nennt. */
+    public void requireConfiguredSender() throws AppException {
+        if (PLACEHOLDER.equals(loadSenderName())) {
+            throw new AppException(
+                    "Der Name der Behörde ist noch nicht eingetragen. Tragen Sie ihn in \"" + CONFIG_FILE
+                            + "\" ein, bevor Sie eine Antwort erzeugen.",
+                    List.of(new ErrorDetail(
+                            "Datei",
+                            ApplicationFileUtil.resolveReadableFile(applicationDirectory, CONFIG_FILE).toString()
+                    ))
+            );
+        }
     }
 
 }

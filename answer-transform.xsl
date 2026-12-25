@@ -1,7 +1,9 @@
 <xsl:stylesheet
         version="3.0"
         xmlns:xsl="http://www.w3.org/1999/XSL/Transform"
-        xmlns:tns="http://www.xjustiz.de">
+        xmlns:xs="http://www.w3.org/2001/XMLSchema"
+        xmlns:tns="http://www.xjustiz.de"
+        exclude-result-prefixes="xs">
 
     <xsl:output method="xml" encoding="UTF-8" indent="yes"/>
 
@@ -57,11 +59,14 @@
     <!-- Abgeleitete Werte                                         -->
     <!-- ========================================================= -->
 
-    <!-- Ermittelt die nächste freie Rollennummer -->
-    <xsl:variable name="nextRoleNumber" select="max((//tns:verfahrensdaten/tns:beteiligung/tns:rolle/tns:rollennummer, 0)) + 1"/>
+    <!-- Ermittelt die nächste freie Rollennummer. Laut Schema ist die Nummer freier Text; gezählt werden nur ganze Zahlen,
+         mit einer Nummer wie „K-4“ kann die neue Zahl nicht zusammenfallen. -->
+    <xsl:variable name="nextRoleNumber" as="xs:integer"
+                  select="max((//tns:verfahrensdaten/tns:beteiligung/tns:rolle/tns:rollennummer[. castable as xs:integer]/xs:integer(.), 0)) + 1"/>
 
     <!-- Ermittelt die nächste freie Beteiligtennummer -->
-    <xsl:variable name="nextParticipantNumber" select="max((//tns:verfahrensdaten/tns:beteiligung/tns:beteiligter/tns:beteiligtennummer, 0)) + 1"/>
+    <xsl:variable name="nextParticipantNumber" as="xs:integer"
+                  select="max((//tns:verfahrensdaten/tns:beteiligung/tns:beteiligter/tns:beteiligtennummer[. castable as xs:integer]/xs:integer(.), 0)) + 1"/>
 
 
     <!-- Ermittelt alle Rollennummern der Eigentümer (057), Käufer (072), Gesetzlicher Vertreter (088) und Verkäufer (168) aus den Grunddaten -->
@@ -195,6 +200,23 @@
 		</tns:ref.rollennummer>
     </xsl:template>
 
+    <!-- Absender ohne Verweis auf die Grunddaten (laut Schema optional): Ergänzt den Verweis auf die Sachbearbeitung -->
+    <xsl:template match="tns:nachrichtenkopf/tns:absender/tns:informationen[not(tns:auswahl_verweisGrunddaten)]">
+        <xsl:copy>
+            <xsl:apply-templates select="@* | node()"/>
+            <xsl:if test="$includeEnovaComments">
+                <xsl:comment>eNoVA: Verweis auf die Beteiligung der Sachbearbeitung wurde ergänzt</xsl:comment>
+            </xsl:if>
+            <tns:auswahl_verweisGrunddaten>
+                <tns:ref.rollennummer>
+                    <tns:ref.rollennummer>
+                        <xsl:value-of select="$nextRoleNumber"/>
+                    </tns:ref.rollennummer>
+                </tns:ref.rollennummer>
+            </tns:auswahl_verweisGrunddaten>
+        </xsl:copy>
+    </xsl:template>
+
     <!-- Aktenzeichen: Ersetzt das vorhandene Aktenzeichen durch den Wert aus dem Eingabefeld -->
     <xsl:template match="tns:nachrichtenkopf/tns:absender/tns:aktenzeichen">
         <xsl:if test="$includeEnovaComments">
@@ -325,7 +347,8 @@
         </xsl:copy>
     </xsl:template>
 
-    <xsl:template match="tns:grunddaten/tns:verfahrensdaten">
+    <!-- Sachbearbeitung: Beteiligung des ausgewählten Kontakts, auf die der Absender der Antwort verweist -->
+    <xsl:template name="caseworkerParticipation">
 
         <!-- Wählt den in der Anwendung ausgewählten Sachbearbeiter aus -->
         <xsl:variable name="selectedCaseworker" select="$caseworkers/caseworkers/entry[@name = $caseworkerName]"/>
@@ -338,6 +361,50 @@
                     || 'Bitte starten Sie den eNoVA-Editor neu und wählen Sie den Kontakt erneut aus.')"/>
         </xsl:if>
 
+        <xsl:if test="$includeEnovaComments">
+            <xsl:comment>eNoVA: Beteiligung wurde für den ausgewählten Sachbearbeiter aus den Kontaktdaten (caseworkers.xml) ergänzt; Rollen- und Beteiligtennummer wurden als nächste freie Nummern aus den vorhandenen Verfahrensdaten ermittelt</xsl:comment>
+        </xsl:if>
+
+        <!-- Fügt den ausgewählten Sachbearbeiter als neue Beteiligung hinzu -->
+        <tns:beteiligung>
+
+            <tns:rolle>
+                <tns:rollennummer>
+                    <xsl:value-of select="$nextRoleNumber"/>
+                </tns:rollennummer>
+
+                <tns:rollenbezeichnung listVersionID="3.5">
+                    <code>212</code>
+                </tns:rollenbezeichnung>
+            </tns:rolle>
+
+            <tns:beteiligter>
+                <tns:beteiligtennummer>
+                    <xsl:value-of select="$nextParticipantNumber"/>
+                </tns:beteiligtennummer>
+
+                <!-- Übernimmt die Daten des ausgewählten Sachbearbeiters -->
+                <xsl:copy-of select="$selectedCaseworker/tns:auswahl_beteiligter"/>
+            </tns:beteiligter>
+
+        </tns:beteiligung>
+    </xsl:template>
+
+    <!-- Verfahrensdaten sind laut Schema optional; ohne sie würde die Antwort keine Sachbearbeitung nennen -->
+    <xsl:template match="tns:grunddaten[not(tns:verfahrensdaten)]">
+        <xsl:copy>
+            <xsl:apply-templates select="@* | node()"/>
+            <xsl:if test="$includeEnovaComments">
+                <xsl:comment>eNoVA: Verfahrensdaten wurden ergänzt, weil das Ersuchen keine enthält</xsl:comment>
+            </xsl:if>
+            <tns:verfahrensdaten>
+                <xsl:call-template name="caseworkerParticipation"/>
+            </tns:verfahrensdaten>
+        </xsl:copy>
+    </xsl:template>
+
+    <xsl:template match="tns:grunddaten/tns:verfahrensdaten">
+
         <!-- Laut Schema stehen Termine hinter den Beteiligungen; die neue Beteiligung wird davor eingefügt -->
         <xsl:variable name="firstAppointment" select="tns:terminsdaten[1]"/>
         <xsl:variable name="trailingNodes"
@@ -348,33 +415,7 @@
             <!-- Übernimmt alle vorhandenen Inhalte der Verfahrensdaten vor den Terminen -->
             <xsl:apply-templates select="@* | (node() except $trailingNodes)"/>
 
-            <xsl:if test="$includeEnovaComments">
-                <xsl:comment>eNoVA: Beteiligung wurde für den ausgewählten Sachbearbeiter aus den Kontaktdaten (caseworkers.xml) ergänzt; Rollen- und Beteiligtennummer wurden als nächste freie Nummern aus den vorhandenen Verfahrensdaten ermittelt</xsl:comment>
-            </xsl:if>
-
-            <!-- Fügt den ausgewählten Sachbearbeiter als neue Beteiligung hinzu -->
-            <tns:beteiligung>
-
-                <tns:rolle>
-                    <tns:rollennummer>
-                        <xsl:value-of select="$nextRoleNumber"/>
-                    </tns:rollennummer>
-
-                    <tns:rollenbezeichnung listVersionID="3.5">
-                        <code>212</code>
-                    </tns:rollenbezeichnung>
-                </tns:rolle>
-
-                <tns:beteiligter>
-                    <tns:beteiligtennummer>
-                        <xsl:value-of select="$nextParticipantNumber"/>
-                    </tns:beteiligtennummer>
-
-                    <!-- Übernimmt die Daten des ausgewählten Sachbearbeiters -->
-                    <xsl:copy-of select="$selectedCaseworker/tns:auswahl_beteiligter"/>
-                </tns:beteiligter>
-
-            </tns:beteiligung>
+            <xsl:call-template name="caseworkerParticipation"/>
 
             <!-- Übernimmt die vorhandenen Termine hinter der neuen Beteiligung -->
             <xsl:apply-templates select="$trailingNodes"/>

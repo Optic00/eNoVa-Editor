@@ -1,5 +1,6 @@
 package de.muenchen.enovaeditor.core;
 
+import de.muenchen.enovaeditor.config.SenderConfigLoader;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.error.AppException;
@@ -17,6 +18,7 @@ import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungReader;
 import de.muenchen.enovaeditor.xml.FlurstueckSplitter;
 import de.muenchen.enovaeditor.xml.SchriftgutobjekteWriter;
 import de.muenchen.enovaeditor.xml.GrundstueckReader;
+import de.muenchen.enovaeditor.xml.XJustizText;
 import de.muenchen.enovaeditor.xml.XmlLoader;
 import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
@@ -25,6 +27,7 @@ import org.w3c.dom.Node;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -55,6 +58,9 @@ public final class EnovaEditor {
 
     private static final Pattern UUID_PATTERN = Pattern.compile(
             "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}");
+
+    // Rolle der Sachbearbeitung in der Antwort (GDS.Rollenbezeichnung), vergeben in answer-transform.xsl.
+    private static final String CASEWORKER_ROLE = "212";
 
     private final EditorHome home;
     private final EditorConfiguration configuration;
@@ -276,6 +282,9 @@ public final class EnovaEditor {
         List<DecisionAnswer> decisions = checkedDecisions(message, request);
         List<AttachedFile> attachments = checkedAttachments(request.attachments());
 
+        String fileNumber = checkedFileNumber(request.fileNumber());
+        new SenderConfigLoader(home.applicationDirectory()).requireConfiguredSender();
+
         String messageId = messageId(request);
         OffsetDateTime createdAt = request.createdAt() != null
                 ? request.createdAt()
@@ -284,7 +293,7 @@ public final class EnovaEditor {
         ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
 
         AnswerParameters parameters = new AnswerParameters(
-                request.fileNumber(),
+                fileNumber,
                 messageId,
                 createdAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                 manufacturerInfo,
@@ -297,6 +306,7 @@ public final class EnovaEditor {
 
         requireMessageId(answerDocument, messageId);
         requireCreatedAt(answerDocument, parameters.createdAt());
+        requireCaseworker(message.document(), answerDocument);
 
         requireUnusedFileNames(answerDocument, attachments);
 
@@ -493,6 +503,34 @@ public final class EnovaEditor {
         }
 
         return request.messageId();
+    }
+
+    // Zerlegte Umlaute (etwa aus macOS) werden zusammengesetzt, wie DIN 91379 es verlangt; am Text ändert das nichts.
+    private static String checkedFileNumber(String fileNumber) throws AppException {
+        String normalized = Normalizer.normalize(fileNumber, Normalizer.Form.NFC);
+        int position = XJustizText.firstInvalid(normalized);
+
+        if (position < 0) {
+            return normalized;
+        }
+
+        int character = normalized.codePointAt(position);
+        List<ErrorDetail> details = new ArrayList<>();
+        details.add(new ErrorDetail(
+                "Zeichen",
+                (Character.isISOControl(character) ? "" : "„" + Character.toString(character) + "“ ")
+                        + "(U+%04X)".formatted(character)
+        ));
+        details.add(new ErrorDetail("Stelle", String.valueOf(normalized.codePointCount(0, position) + 1)));
+
+        if (character == 0xFFFD) {
+            details.add(new ErrorDetail(
+                    "Mögliche Ursache",
+                    "Der Aufruf lief ohne UTF-8-Zeichensatz; Umlaute kommen dann beschädigt an."
+            ));
+        }
+
+        throw new AppException("Das Aktenzeichen enthält ein Zeichen, das XJustiz nicht zulässt.", details);
     }
 
     // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.
@@ -807,6 +845,26 @@ public final class EnovaEditor {
                 );
             }
         }
+    }
+
+    // Ohne die Sachbearbeitung wäre die Antwort schemagültig, aber niemandem zugeordnet.
+    private static void requireCaseworker(Document message, Document answer) throws AppException {
+        if (caseworkerRoles(answer) <= caseworkerRoles(message)) {
+            throw new AppException("Die Sachbearbeitung konnte nicht in die Antwort übernommen werden.", List.of());
+        }
+    }
+
+    private static int caseworkerRoles(Document document) {
+        var roles = document.getElementsByTagNameNS("http://www.xjustiz.de", "rollenbezeichnung");
+        int count = 0;
+
+        for (int i = 0; i < roles.getLength(); i++) {
+            if (CASEWORKER_ROLE.equals(roles.item(i).getTextContent().strip())) {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     // Wie die Nachrichten-ID muss auch der gemeldete Erstellungszeitpunkt in der Antwort stehen.

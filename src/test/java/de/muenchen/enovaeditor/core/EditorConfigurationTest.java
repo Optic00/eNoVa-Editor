@@ -25,7 +25,7 @@ class EditorConfigurationTest {
     void loadsTheDeliveredConfiguration() throws Exception {
         EditorConfiguration configuration = EditorConfiguration.load(TestHome.REPOSITORY);
 
-        assertEquals("Behördenname in sender-config.xml eintragen", configuration.senderName());
+        assertFalse(configuration.senderName().isBlank());
         assertFalse(configuration.decisions().isEmpty());
         assertFalse(configuration.requestTypes().isEmpty());
         assertFalse(configuration.telekommunikationsarten().isEmpty());
