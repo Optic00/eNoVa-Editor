@@ -1,20 +1,23 @@
 package de.muenchen.enovaeditor.template;
 
 import de.muenchen.enovaeditor.codelist.CodelistConfig;
-import de.muenchen.enovaeditor.codelist.CodelistDefinition;
-import de.muenchen.enovaeditor.codelist.GenericodeReader;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import de.muenchen.enovaeditor.xml.XPathReader;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 
+import javax.xml.xpath.XPath;
+import javax.xml.xpath.XPathExpression;
 import javax.xml.xpath.XPathExpressionException;
 import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -29,8 +32,6 @@ public class XPathTemplateRenderer {
                     + "|\\{\\{xpath:(?<value>.+?)}}",
             Pattern.DOTALL
     );
-
-    private final XPathReader xpathReader = new XPathReader();
 
     // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
     private final Path applicationDirectory;
@@ -55,11 +56,7 @@ public class XPathTemplateRenderer {
             throw addTemplateContext(exception, template, null);
         }
 
-        StringBuilder result = new StringBuilder();
-
-        render(template, parts, document, codelists, result);
-
-        return result.toString();
+        return new Run(template, new CodelistLabels(codelists)).render(parts, document);
     }
 
     private sealed interface Part {
@@ -137,65 +134,99 @@ public class XPathTemplateRenderer {
         return root;
     }
 
-    private void render(
-            TemplateSource source,
-            List<Part> parts,
-            Node context,
-            CodelistConfig codelists,
-            StringBuilder result
-    ) throws AppException {
+    /** Ein Durchlauf für eine Nachricht. Die übersetzten Ausdrücke gelten nur in einem Thread. */
+    private final class Run {
 
-        for (Part part : parts) {
-            switch (part) {
-                case Text text -> result.append(text.content());
+        private final TemplateSource source;
+        private final CodelistLabels labels;
+        private final XPath xpath = XPathReader.createXPath();
+        private final Map<String, XPathExpression> expressions = new HashMap<>();
+        private final StringBuilder result = new StringBuilder();
 
-                case Value value -> result.append(escapeHtml(
-                        readValue(source, value.xpath(), value.offset(), context)));
+        private Run(TemplateSource source, CodelistLabels labels) {
+            this.source = source;
+            this.labels = labels;
+        }
 
-                case CodelistValue value -> result.append(escapeHtml(
-                        resolveCode(source, value, context, codelists)));
+        private String render(List<Part> parts, Document document) throws AppException {
+            append(parts, document);
+            return result.toString();
+        }
 
-                case Each each -> {
-                    for (Node node : findNodes(source, each, context)) {
-                        render(source, each.parts(), node, codelists, result);
+        private void append(List<Part> parts, Node context) throws AppException {
+            for (Part part : parts) {
+                switch (part) {
+                    case Text text -> result.append(text.content());
+
+                    case Value value -> result.append(escapeHtml(readValue(value, context)));
+
+                    case CodelistValue value -> result.append(escapeHtml(readLabel(value, context)));
+
+                    case Each each -> {
+                        for (Node node : findNodes(each, context)) {
+                            append(each.parts(), node);
+                        }
                     }
                 }
             }
         }
-    }
 
-    private List<Node> findNodes(TemplateSource source, Each each, Node context) throws AppException {
-        try {
-            return xpathReader.findNodes(context, each.xpath());
-        } catch (XPathExpressionException exception) {
-            throw invalidXPath(source, each.xpath(), each.offset(), exception);
+        private List<Node> findNodes(Each each, Node context) throws AppException {
+            try {
+                return XPathReader.nodes(expression(each.xpath()), context);
+            } catch (XPathExpressionException exception) {
+                throw invalidXPath(source, each.xpath(), each.offset(), exception);
+            }
         }
-    }
 
-    private String readValue(TemplateSource source, String xpath, int offset, Node context) throws AppException {
-        try {
-            return xpathReader.readValue(context, xpath);
-        } catch (XPathExpressionException exception) {
-            throw invalidXPath(source, xpath, offset, exception);
+        private String readValue(Value value, Node context) throws AppException {
+            try {
+                return expression(value.xpath()).evaluate(context);
+            } catch (XPathExpressionException exception) {
+                throw invalidXPath(source, value.xpath(), value.offset(), exception);
+            }
         }
-    }
 
-    private String resolveCode(
-            TemplateSource source,
-            CodelistValue value,
-            Node context,
-            CodelistConfig codelists
-    ) throws AppException {
+        private String readLabel(CodelistValue value, Node context) throws AppException {
+            String code;
+            String version;
 
-        String code = readValue(source, value.xpath(), value.offset(), context).trim();
+            try {
+                code = expression(value.xpath()).evaluate(context);
+                version = listVersion(value, context);
+            } catch (XPathExpressionException exception) {
+                throw invalidXPath(source, value.xpath(), value.offset(), exception);
+            }
 
-        try {
-            CodelistDefinition definition = codelists.get(value.codelist());
+            try {
+                return labels.label(value.codelist(), code.trim(), version);
+            } catch (AppException exception) {
+                throw addTemplateContext(exception, source, value.xpath());
+            }
+        }
 
-            return new GenericodeReader().resolve(codelists.codelistFile(definition), definition, code);
+        // XJustiz nennt die Version am Element über <code>. Ein berechneter Code hat keine.
+        private String listVersion(CodelistValue value, Node context) {
+            try {
+                List<Node> codes = XPathReader.nodes(expression(value.xpath()), context);
 
-        } catch (AppException exception) {
-            throw addTemplateContext(exception, source, value.xpath());
+                return !codes.isEmpty() && codes.getFirst().getParentNode() instanceof Element element
+                        ? element.getAttribute("listVersionID").strip()
+                        : "";
+            } catch (XPathExpressionException exception) {
+                return "";
+            }
+        }
+
+        private XPathExpression expression(String text) throws XPathExpressionException {
+            XPathExpression expression = expressions.get(text);
+
+            if (expression == null) {
+                expression = xpath.compile(text);
+                expressions.put(text, expression);
+            }
+
+            return expression;
         }
     }
 

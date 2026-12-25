@@ -12,10 +12,16 @@ import java.nio.file.Files;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class CodelistConfig {
     private static final String CONFIG_FILE = "codelists.properties";
+
+    private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z]+(\\.[0-9A-Za-z]+)*");
+    private static final Pattern VERSIONED_FILE = Pattern.compile("(?<name>.+)-" + VERSION.pattern() + "\\.xml");
 
     private final Properties properties = new Properties();
     private final Path configFile;
@@ -58,6 +64,25 @@ public class CodelistConfig {
         return applicationDirectory
                 .resolve("codelists")
                 .resolve(definition.file());
+    }
+
+    /**
+     * Die Datei zur Version, die eine Nachricht mit {@code listVersionID} nennt, sofern sie mitgeliefert ist:
+     * Zu {@code ENOVA.Sachentscheidung-1.1.xml} und Version 1.0 ist das {@code ENOVA.Sachentscheidung-1.0.xml}.
+     */
+    public Optional<Path> codelistFile(CodelistDefinition definition, String version) {
+        Matcher configured = VERSIONED_FILE.matcher(definition.file());
+
+        // Die Version stammt aus der Nachricht und darf nie auf eine Datei außerhalb des Ordners führen.
+        if (!VERSION.matcher(version).matches() || !configured.matches()) {
+            return Optional.empty();
+        }
+
+        Path file = applicationDirectory
+                .resolve("codelists")
+                .resolve(configured.group("name") + "-" + version + ".xml");
+
+        return Files.isRegularFile(file) ? Optional.of(file) : Optional.empty();
     }
 
     public CodelistDefinition get(String name) throws AppException {

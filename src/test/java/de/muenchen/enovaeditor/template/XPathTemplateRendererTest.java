@@ -70,6 +70,32 @@ class XPathTemplateRendererTest {
         assertTrue(exception.details().contains(new ErrorDetail("Template-Position", "Zeile 1, Spalte 3")));
     }
 
+    // Ein Code, den die mitgelieferten Listen nicht kennen, darf die Ansicht nicht verhindern.
+    @Test
+    void showsUnknownCodesThemselves() throws Exception {
+        String template = "[{{codelist:ersuchenSachentscheidung xpath:/list/group/item}}]";
+
+        assertEquals("[385 (unbekannter Code)]", render(template, document("385")));
+        assertEquals("[]", render(template, document("")));
+    }
+
+    @Test
+    void readsTheCodelistVersionThatTheMessageNames() throws Exception {
+        Document document = document("017");
+        Element parent = (Element) document.getElementsByTagName("item").item(0).getParentNode();
+        String template = "{{codelist:ersuchenSachentscheidung xpath:/list/group/item}}";
+
+        parent.setAttribute("listVersionID", "1.0");
+        assertEquals("Bitte um Erteilung der Unbedenklichkeitsentscheidung", render(template, document));
+
+        // Nicht mitgelieferte Versionen und Pfade fallen auf die eingerichtete Liste zurück.
+        for (String version : List.of("1.1", "9.9", "../1.0", "")) {
+            parent.setAttribute("listVersionID", version);
+            assertEquals("Bitte um Erteilung der Unbedenklichkeitsbescheinigung gemäß § 22 GrEStG",
+                    render(template, document));
+        }
+    }
+
     private String render(String template, Document document) throws AppException {
         return renderer.render(new TemplateSource(Path.of("Test.htm"), template), document);
     }

@@ -1,12 +1,14 @@
 package de.muenchen.enovaeditor.xml;
 
+import net.sf.saxon.xpath.XPathEvaluator;
+import net.sf.saxon.xpath.XPathFactoryImpl;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
 
 import javax.xml.xpath.XPath;
 import javax.xml.xpath.XPathConstants;
+import javax.xml.xpath.XPathExpression;
 import javax.xml.xpath.XPathExpressionException;
-import javax.xml.xpath.XPathFactory;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -15,13 +17,17 @@ public class XPathReader {
     public List<Node> findNodes(Node context, String xpathExpression)
             throws XPathExpressionException {
 
-        XPath xpath = createXPath();
+        return nodes(createXPath().compile(xpathExpression), context);
+    }
 
-        NodeList nodeList = (NodeList) xpath.evaluate(
-                xpathExpression,
-                context,
-                XPathConstants.NODESET
-        );
+    public String readValue(Node context, String xpathExpression)
+            throws XPathExpressionException {
+
+        return createXPath().evaluate(xpathExpression, context);
+    }
+
+    public static List<Node> nodes(XPathExpression expression, Node context) throws XPathExpressionException {
+        NodeList nodeList = (NodeList) expression.evaluate(context, XPathConstants.NODESET);
 
         List<Node> nodes = new ArrayList<>(nodeList.getLength());
 
@@ -32,16 +38,13 @@ public class XPathReader {
         return nodes;
     }
 
-    public String readValue(Node context, String xpathExpression)
-            throws XPathExpressionException {
-
-        XPath xpath = createXPath();
-
-        return xpath.evaluate(xpathExpression, context);
-    }
-
-    private XPath createXPath() {
-        XPath xpath = XPathFactory.newInstance().newXPath();
+    /**
+     * Saxon wertet direkt auf dem DOM aus. Das XPath des JDK geht für jeden Ausdruck vom Anfang der Nachricht bis zum
+     * Kontextknoten; große Nachrichten dauern damit Sekunden. Ausdrücke gelten weiter nach den Regeln von XPath 1.0.
+     */
+    public static XPath createXPath() {
+        XPathEvaluator xpath = (XPathEvaluator) new XPathFactoryImpl().newXPath();
+        xpath.getStaticContext().setBackwardsCompatibilityMode(true);
         xpath.setNamespaceContext(new XJustizNamespaceContext());
 
         return xpath;
