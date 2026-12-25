@@ -11,17 +11,25 @@ import org.w3c.dom.Node;
 
 import javax.xml.xpath.XPathExpressionException;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class XPathTemplateRenderer {
 
-    private static final Pattern EACH_START = Pattern.compile("\\{\\{#each\\s+xpath:(.+?)}}", Pattern.DOTALL);
-    private static final String EACH_END = "{{/each}}";
-    private static final Pattern XPATH_PLACEHOLDER = Pattern.compile("\\{\\{xpath:(.+?)}}", Pattern.DOTALL);
-    private static final Pattern CODELIST_PLACEHOLDER = Pattern.compile("\\{\\{codelist:([\\w.-]+)\\s+xpath:(.+?)}}", Pattern.DOTALL);
+    // Ein Durchlauf erkennt alle Platzhalter. Eingesetzte Werte werden danach nie wieder durchsucht:
+    // Sie stammen aus der Nachricht und dürfen nicht als Teil der Vorlage gelten.
+    private static final Pattern TOKEN = Pattern.compile(
+            "\\{\\{#each\\s+xpath:(?<each>.+?)}}"
+                    + "|(?<end>\\{\\{/each}})"
+                    + "|\\{\\{codelist:(?<codelist>[\\w.-]+)\\s+xpath:(?<key>.+?)}}"
+                    + "|\\{\\{xpath:(?<value>.+?)}}",
+            Pattern.DOTALL
+    );
+
     private final XPathReader xpathReader = new XPathReader();
 
     // Ohne Angabe (null) gilt das Programmverzeichnis aus ApplicationPaths.
@@ -37,220 +45,173 @@ public class XPathTemplateRenderer {
 
     public String render(TemplateSource template, Document document) throws AppException {
 
-        String result = renderEachBlocks(template, template.content(), 0, document);
+        List<Part> parts = parse(template);
 
-        result = renderCodelistPlaceholders(template, result, document);
-
-        return renderXPathPlaceholders(template, result, document);
-    }
-
-    private String renderEachBlocks(TemplateSource source, String template, int sourceOffset, Node context) throws AppException {
-
-        Matcher matcher = EACH_START.matcher(template);
-
-        StringBuilder result = new StringBuilder();
-
-        int position = 0;
-
-        while (matcher.find(position)) {
-
-            result.append(template, position, matcher.start());
-
-            String xpathExpression = matcher.group(1).trim();
-
-            int blockStart = matcher.end();
-
-            int blockEnd = findMatchingEachEnd(template, blockStart);
-
-            if (blockEnd == -1) {
-
-                int absolutePosition = sourceOffset + matcher.start();
-
-                TemplateSource.Position errorPosition = source.positionAt(absolutePosition);
-
-                throw createTemplateException(
-                        "Im Template fehlt das zugehörige {{/each}}.",
-                        source,
-                        xpathExpression,
-                        errorPosition,
-                        null
-                );
-            }
-
-            String block = template.substring(blockStart, blockEnd);
-
-            List<Node> nodes;
-
-            try {
-                nodes = xpathReader.findNodes(context, xpathExpression);
-            } catch (XPathExpressionException exception) {
-
-                int absolutePosition = sourceOffset + matcher.start();
-
-                TemplateSource.Position errorPosition = source.positionAt(absolutePosition);
-
-                throw createTemplateException(
-                        "Das Template enthält einen ungültigen XPath-Ausdruck.",
-                        source,
-                        xpathExpression,
-                        errorPosition,
-                        exception
-                );
-            }
-
-            StringBuilder renderedBlock = new StringBuilder();
-
-            for (Node node : nodes) {
-
-                String renderedItem = renderEachBlocks(source, block, sourceOffset + blockStart, node);
-
-                renderedItem = renderCodelistPlaceholders(source, renderedItem, node);
-
-                renderedItem = renderXPathPlaceholders(source, renderedItem, node);
-
-                renderedBlock.append(renderedItem);
-            }
-
-            result.append(renderedBlock);
-
-            position = blockEnd + EACH_END.length();
-        }
-
-        result.append(template.substring(position));
-
-        return result.toString();
-    }
-
-    private int findMatchingEachEnd(String template, int blockStart) {
-
-        int depth = 1;
-        int position = blockStart;
-
-        while (depth > 0) {
-
-            Matcher nestedStart = EACH_START.matcher(template);
-
-            int nextStart = nestedStart.find(position) ? nestedStart.start() : -1;
-
-            int nextEnd = template.indexOf(EACH_END, position);
-
-            if (nextEnd == -1) {
-                return -1;
-            }
-
-            if (nextStart != -1 && nextStart < nextEnd) {
-                depth++;
-                position = nestedStart.end();
-            } else {
-                depth--;
-
-                if (depth == 0) {
-                    return nextEnd;
-                }
-
-                position = nextEnd + EACH_END.length();
-            }
-        }
-
-        return -1;
-    }
-
-    private String renderXPathPlaceholders(TemplateSource source, String template, Node context) throws AppException {
-
-        Matcher matcher = XPATH_PLACEHOLDER.matcher(template);
-
-        StringBuilder result = new StringBuilder();
-
-        while (matcher.find()) {
-
-            String xpathExpression = matcher.group(1).trim();
-
-            String value;
-
-            try {
-                value = xpathReader.readValue(context, xpathExpression);
-            } catch (XPathExpressionException exception) {
-
-                throw createTemplateException(
-                        "Das Template enthält einen ungültigen XPath-Ausdruck.",
-                        source,
-                        xpathExpression,
-                        null,
-                        exception
-                );
-            }
-
-            String safeValue = escapeHtml(value);
-
-            matcher.appendReplacement(result, Matcher.quoteReplacement(safeValue));
-        }
-
-        matcher.appendTail(result);
-
-        return result.toString();
-    }
-
-    private String renderCodelistPlaceholders(TemplateSource source, String template, Node context) throws AppException {
-
-        Matcher matcher = CODELIST_PLACEHOLDER.matcher(template);
-
-        StringBuilder result = new StringBuilder();
-
-        CodelistConfig config;
+        CodelistConfig codelists;
 
         try {
-            config = new CodelistConfig(applicationDirectory);
+            codelists = new CodelistConfig(applicationDirectory);
         } catch (AppException exception) {
-            throw addTemplateContext(exception, source, null);
+            throw addTemplateContext(exception, template, null);
         }
 
-        GenericodeReader reader = new GenericodeReader();
+        StringBuilder result = new StringBuilder();
+
+        render(template, parts, document, codelists, result);
+
+        return result.toString();
+    }
+
+    private sealed interface Part {
+    }
+
+    /** Text der Vorlage, der unverändert übernommen wird. */
+    private record Text(String content) implements Part {
+    }
+
+    private record Value(String xpath, int offset) implements Part {
+    }
+
+    private record CodelistValue(String codelist, String xpath, int offset) implements Part {
+    }
+
+    private record Each(String xpath, int offset, List<Part> parts) implements Part {
+    }
+
+    private List<Part> parse(TemplateSource source) throws AppException {
+
+        String template = source.content();
+        Matcher matcher = TOKEN.matcher(template);
+
+        Deque<Each> open = new ArrayDeque<>();
+        List<Part> root = new ArrayList<>();
+        List<Part> current = root;
+        int position = 0;
 
         while (matcher.find()) {
 
-            String codelistName = matcher.group(1).trim();
-
-            String xpathExpression = matcher.group(2).trim();
-
-            String keyValue;
-
-            try {
-                keyValue = xpathReader.readValue(context, xpathExpression).trim();
-            } catch (XPathExpressionException exception) {
-
-                throw createTemplateException(
-                        "Das Template enthält einen ungültigen XPath-Ausdruck.",
-                        source,
-                        xpathExpression,
-                        null,
-                        exception
-                );
+            // Ein überzähliges {{/each}} bleibt als Text stehen.
+            if (matcher.group("end") != null && open.isEmpty()) {
+                continue;
             }
 
-            String value;
-
-            try {
-                CodelistDefinition definition = config.get(codelistName);
-
-                Path file = config.codelistFile(definition);
-
-                value = reader.resolve(file, definition, keyValue);
-            } catch (AppException exception) {
-                throw addTemplateContext(
-                        exception,
-                        source,
-                        xpathExpression
-                );
+            if (matcher.start() > position) {
+                current.add(new Text(template.substring(position, matcher.start())));
             }
 
-            String safeValue = escapeHtml(value);
+            position = matcher.end();
 
-            matcher.appendReplacement(result, Matcher.quoteReplacement(safeValue));
+            if (matcher.group("end") != null) {
+                open.pop();
+                current = open.isEmpty() ? root : open.peek().parts();
+
+            } else if (matcher.group("each") != null) {
+                Each each = new Each(matcher.group("each").trim(), matcher.start(), new ArrayList<>());
+                current.add(each);
+                open.push(each);
+                current = each.parts();
+
+            } else if (matcher.group("codelist") != null) {
+                current.add(new CodelistValue(
+                        matcher.group("codelist"), matcher.group("key").trim(), matcher.start()));
+
+            } else {
+                current.add(new Value(matcher.group("value").trim(), matcher.start()));
+            }
         }
 
-        matcher.appendTail(result);
+        if (!open.isEmpty()) {
+            Each unclosed = open.peek();
 
-        return result.toString();
+            throw createTemplateException(
+                    "Im Template fehlt das zugehörige {{/each}}.",
+                    source,
+                    unclosed.xpath(),
+                    source.positionAt(unclosed.offset()),
+                    null
+            );
+        }
+
+        current.add(new Text(template.substring(position)));
+
+        return root;
+    }
+
+    private void render(
+            TemplateSource source,
+            List<Part> parts,
+            Node context,
+            CodelistConfig codelists,
+            StringBuilder result
+    ) throws AppException {
+
+        for (Part part : parts) {
+            switch (part) {
+                case Text text -> result.append(text.content());
+
+                case Value value -> result.append(escapeHtml(
+                        readValue(source, value.xpath(), value.offset(), context)));
+
+                case CodelistValue value -> result.append(escapeHtml(
+                        resolveCode(source, value, context, codelists)));
+
+                case Each each -> {
+                    for (Node node : findNodes(source, each, context)) {
+                        render(source, each.parts(), node, codelists, result);
+                    }
+                }
+            }
+        }
+    }
+
+    private List<Node> findNodes(TemplateSource source, Each each, Node context) throws AppException {
+        try {
+            return xpathReader.findNodes(context, each.xpath());
+        } catch (XPathExpressionException exception) {
+            throw invalidXPath(source, each.xpath(), each.offset(), exception);
+        }
+    }
+
+    private String readValue(TemplateSource source, String xpath, int offset, Node context) throws AppException {
+        try {
+            return xpathReader.readValue(context, xpath);
+        } catch (XPathExpressionException exception) {
+            throw invalidXPath(source, xpath, offset, exception);
+        }
+    }
+
+    private String resolveCode(
+            TemplateSource source,
+            CodelistValue value,
+            Node context,
+            CodelistConfig codelists
+    ) throws AppException {
+
+        String code = readValue(source, value.xpath(), value.offset(), context).trim();
+
+        try {
+            CodelistDefinition definition = codelists.get(value.codelist());
+
+            return new GenericodeReader().resolve(codelists.codelistFile(definition), definition, code);
+
+        } catch (AppException exception) {
+            throw addTemplateContext(exception, source, value.xpath());
+        }
+    }
+
+    private AppException invalidXPath(
+            TemplateSource source,
+            String xpath,
+            int offset,
+            XPathExpressionException exception
+    ) {
+        return createTemplateException(
+                "Das Template enthält einen ungültigen XPath-Ausdruck.",
+                source,
+                xpath,
+                source.positionAt(offset),
+                exception
+        );
     }
 
     private AppException createTemplateException(
@@ -271,13 +232,11 @@ public class XPathTemplateRenderer {
                 xpathExpression
         ));
 
-        if (position != null) {
-            details.add(new ErrorDetail(
-                    "Template-Position",
-                    "Zeile " + position.line()
-                            + ", Spalte " + position.column()
-            ));
-        }
+        details.add(new ErrorDetail(
+                "Template-Position",
+                "Zeile " + position.line()
+                        + ", Spalte " + position.column()
+        ));
 
         if (cause == null) {
             return new AppException(message, details);
