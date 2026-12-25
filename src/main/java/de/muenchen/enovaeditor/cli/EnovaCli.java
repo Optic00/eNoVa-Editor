@@ -133,12 +133,43 @@ public final class EnovaCli implements Runnable {
                     return exception instanceof AppException ? ExitCodes.FAILED : ExitCodes.UNEXPECTED;
                 });
 
+        // Bei einem fehlerhaften Aufruf ist die Option --json womöglich noch nicht ausgewertet.
+        CommandLine.IParameterExceptionHandler usageAsText = commandLine.getParameterExceptionHandler();
+
+        commandLine.setParameterExceptionHandler((exception, arguments) -> {
+            if (!requestsJson(arguments)) {
+                return usageAsText.handleParseException(exception, arguments);
+            }
+
+            CommandLine failedCommand = exception.getCommandLine();
+            out.println(Json.write(JsonResults.usage(
+                    failedCommand.getParent() == null ? null : failedCommand.getCommandName(),
+                    exception.getMessage()
+            )));
+
+            return ExitCodes.USAGE;
+        });
+
         int exitCode = commandLine.execute(args);
 
         out.flush();
         err.flush();
 
         return exitCode;
+    }
+
+    private static boolean requestsJson(String[] arguments) {
+        for (String argument : arguments) {
+            if (argument.equals("--")) {
+                return false;
+            }
+
+            if (argument.equals("--json") || argument.equals("--json=true")) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // Ohne Befehl gibt es nichts zu tun: Hilfe anzeigen und als fehlerhaften Aufruf melden.

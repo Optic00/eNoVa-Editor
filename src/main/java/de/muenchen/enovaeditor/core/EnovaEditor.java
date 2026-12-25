@@ -205,24 +205,22 @@ public final class EnovaEditor {
 
     /**
      * Ermittelt zu den Ersuchen der Nachricht Bezeichnung und wählbare Entscheidungen.
-     * Scheitert, wenn ein Ersuchen in der Konfiguration nicht vollständig hinterlegt ist.
+     * Ein Ersuchen, das die Konfiguration nicht kennt, ist nicht {@linkplain Request#isAnswerable() beantwortbar};
+     * es hält die übrigen Ersuchen der Nachricht nicht auf.
      */
     public List<Request> requests(OpenedMessage message) throws AppException {
-
-        for (String requestCode : message.requestCodes()) {
-            if (!configuration.hasDecisionMapping(requestCode)) {
-                throw EditorConfiguration.missingDecisionMapping(requestCode);
-            }
-
-            if (!configuration.hasRequestLabel(requestCode)) {
-                throw EditorConfiguration.missingRequestLabel(requestCode);
-            }
-        }
 
         List<Request> requests = new ArrayList<>();
 
         for (String requestCode : message.requestCodes()) {
-            requests.add(request(requestCode));
+            boolean hasLabel = configuration.hasRequestLabel(requestCode);
+
+            requests.add(hasLabel && configuration.hasDecisionMapping(requestCode)
+                    ? request(requestCode)
+                    : new Request(
+                            requestCode,
+                            hasLabel ? configuration.requestLabel(requestCode) : "Unbekanntes Ersuchen",
+                            List.of()));
         }
 
         return requests;

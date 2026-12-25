@@ -23,6 +23,7 @@ final class JsonResults {
     static final String FAILED = "failed";
     static final String PARTIAL = "partial";
     static final String UNEXPECTED = "unexpected";
+    static final String USAGE = "usage";
 
     private JsonResults() {
     }
@@ -133,6 +134,17 @@ final class JsonResults {
             result.put("validation", validation(rejected.report()));
         }
 
+        return result;
+    }
+
+    /** Ergebnis eines fehlerhaften Aufrufs. Der Befehl fehlt, wenn keiner angegeben war. */
+    static Map<String, Object> usage(String command, String message) {
+        Map<String, Object> error = new LinkedHashMap<>();
+        error.put("message", message);
+        error.put("details", List.of());
+
+        Map<String, Object> result = result(command, USAGE);
+        result.put("error", error);
         return result;
     }
 

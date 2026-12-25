@@ -129,9 +129,6 @@ final class AnswerCommand implements Callable<Integer> {
 
         OpenedMessage message = editor.open(file.toAbsolutePath().normalize());
 
-        // Scheitert wie in der Oberfläche, wenn ein Ersuchen der Nachricht nicht konfiguriert ist.
-        editor.requests(message);
-
         List<DecisionChoice> choices = parseDecisions();
         requireDecisionForEveryRequest(message, choices);
 

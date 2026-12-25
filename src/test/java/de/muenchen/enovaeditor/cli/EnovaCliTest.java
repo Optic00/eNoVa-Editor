@@ -206,16 +206,17 @@ class EnovaCliTest {
     }
 
     @Test
-    void checkWithPreviewWritesNothingWhenARequestIsNotConfigured() throws Exception {
+    void requestThatIsNotConfiguredCanBeOmitted() throws Exception {
         Path input = messageWithRequests("011", "999");
 
-        assertEquals(ExitCodes.FAILED, run("check", input.toString(), "--preview"));
-        assertTrue(err.contains("Request-Code: 999"), err);
-        assertEquals(List.of(input), filesInWork());
+        assertEquals(ExitCodes.OK, run("check", input.toString()));
+        assertTrue(out.contains("Mit --omit 999 weglassen."), out);
 
-        assertEquals(ExitCodes.FAILED, run("check", input.toString(), "--preview", "--json"));
-        assertTrue(out.contains("\"status\":\"failed\""), out);
-        assertEquals(List.of(input), filesInWork());
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--json"));
+        assertTrue(out.contains("\"code\":\"999\",\"label\":\"Unbekanntes Ersuchen\",\"answerable\":false"), out);
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--file-number", "AZ-81",
+                "--caseworker", "Bürgermeister", "--decision", "011=019", "--omit", "999"));
     }
 
     @Test
@@ -698,6 +699,21 @@ class EnovaCliTest {
                 + "\"Die Datei \\\"sender-config.xml\\\" wurde nicht gefunden.\""), out);
         assertTrue(out.contains("{\"label\":\"Datei\",\"value\":" + json(missing) + "}"), out);
         assertEquals("", err);
+    }
+
+    @Test
+    void usageErrorsAreJsonToo() {
+        assertEquals(ExitCodes.USAGE, run("check", "--json", "--gibt-es-nicht", "datei.xml"));
+
+        assertSingleJsonObject();
+        assertTrue(out.startsWith("{\"command\":\"check\",\"status\":\"usage\",\"error\":{\"message\":"), out);
+        assertEquals("", err);
+
+        assertEquals(ExitCodes.USAGE, run("answer", "datei.xml", "--json"));
+        assertTrue(out.startsWith("{\"command\":\"answer\",\"status\":\"usage\""), out);
+
+        assertEquals(ExitCodes.USAGE, run("--json"));
+        assertTrue(out.startsWith("{\"command\":null,\"status\":\"usage\""), out);
     }
 
     @Test

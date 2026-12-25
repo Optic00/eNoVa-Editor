@@ -67,7 +67,6 @@ final class CheckCommand implements Callable<Integer> {
             out.println("Aufteilbar: nein");
         }
 
-        // Die Ersuchen werden vor der Vorschau gegen die Konfiguration geprüft. Scheitert das, ist nichts gespeichert.
         List<Request> requests = editor.requests(message);
 
         if (preview) {
@@ -91,6 +90,13 @@ final class CheckCommand implements Callable<Integer> {
         for (Request request : requests) {
             position++;
             out.println("  " + position + ". " + request.code() + "  " + request.label());
+
+            if (!request.isAnswerable()) {
+                out.println("       Nicht beantwortbar, weil nicht vollständig konfiguriert. "
+                        + "Mit --omit " + request.code() + " weglassen.");
+                continue;
+            }
+
             out.println("       Zulässige Entscheidungen: " + request.allowedDecisions().stream()
                     .map(CodelistEntry::code)
                     .collect(Collectors.joining(", ")));
@@ -141,6 +147,7 @@ final class CheckCommand implements Callable<Integer> {
             entry.put("index", position);
             entry.put("code", request.code());
             entry.put("label", request.label());
+            entry.put("answerable", request.isAnswerable());
             entry.put("allowedDecisions", allowedDecisions);
             requests.add(entry);
         }
