@@ -35,10 +35,10 @@
       .hinweis {
           margin: 0 0 32px 0;
           padding: 8px 14px;
-          background: #fdf1f0;
-          border-left: 4px solid #c0392b;
+          background: #fff9f4;
+          border-left: 4px solid #fcaa67;
           border-radius: 3px;
-          color: #9b2c20;
+          color: #000000;
           font-size: 13px;
           text-align: left;
       }
@@ -159,6 +159,21 @@
 	.wirtschaftsart-item:not(:last-child)::after {
 		content: ", ";
 	}
+
+	.grundbuchblatt-block {
+		margin-bottom: 8px;
+	}
+
+	.grundstuecksart-item:not(:last-child)::after {
+		content: ", ";
+	}
+
+	.gegenleistung-block {
+		margin-bottom: 12px;
+		padding: 10px 12px;
+		background: #f3f6f9;
+		border-radius: 3px;
+	}
 	
 	.andere_buchungsstelle {
         margin-top: 10px;
@@ -276,27 +291,45 @@
       tns:rollennummer =
       //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
       ]/tns:rollenbezeichnung/code
-      }}
+      }}:
 
       <!--
           Informationen der Person/Absender aus der zuvor gefundenen Beteiligung ausgeben.
       -->
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namensvorsatz}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namenszusatz}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:bezeichnung/tns:bezeichnung.aktuell}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:strasse}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:hausnummer}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:anschriftenzusatz}}
+	  
+	  <br>
+	  
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:strasse}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:hausnummer}}
 
       <br>
 
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:postleitzahl}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:ort}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:postleitzahl}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:ort}}
 
     </p>
 
+    {{/each}}
+
+    <!-- Absender ohne Verweis auf eine Beteiligung (laut Schema zulässig) -->
+    {{#each xpath://tns:absender/tns:informationen[not(//tns:beteiligung[
+    tns:rolle/tns:rollennummer =
+    //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+    ])]/tns:auswahl_kommunikationspartner/tns:sonstige}}
+    <p class="absender">{{xpath:.}}</p>
+    {{/each}}
+
+    <!-- Empfänger, Aktenzeichen und Datum erscheinen auch dann, wenn der Absender auf keine Beteiligung verweist -->
     <div class="kopf-zeile">
 
 
@@ -312,35 +345,50 @@
           tns:rolle/tns:rollennummer =
           //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
           ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
+		  
+		  {{xpath://tns:beteiligung[
+          tns:rolle/tns:rollennummer =
+          //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+          ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namensvorsatz}}
 
           {{xpath://tns:beteiligung[
           tns:rolle/tns:rollennummer =
           //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
           ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+		  
+		  {{xpath://tns:beteiligung[
+          tns:rolle/tns:rollennummer =
+          //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+          ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namenszusatz}}
+
+          {{xpath://tns:beteiligung[
+          tns:rolle/tns:rollennummer =
+          //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+          ]/tns:beteiligter/tns:auswahl_beteiligter/*/tns:bezeichnung/tns:bezeichnung.aktuell}}
         </div>
 
         <div>
           {{xpath://tns:beteiligung[
           tns:rolle/tns:rollennummer =
           //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
-          ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:strasse}}
+          ]/tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:strasse}}
 
           {{xpath://tns:beteiligung[
           tns:rolle/tns:rollennummer =
           //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
-          ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:hausnummer}}
+          ]/tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:hausnummer}}
         </div>
 
         <div>
           {{xpath://tns:beteiligung[
           tns:rolle/tns:rollennummer =
           //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
-          ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:postleitzahl}}
+          ]/tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:postleitzahl}}
 
           {{xpath://tns:beteiligung[
           tns:rolle/tns:rollennummer =
           //tns:empfaenger/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
-          ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:ort}}
+          ]/tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:ort}}
         </div>
 
         <!-- Fall 2: Keine ref.rollennummer -->
@@ -352,7 +400,10 @@
 
 
       <div class="kontakt">
-        {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:telekommunikation}}
+        {{#each xpath://tns:beteiligung[
+        tns:rolle/tns:rollennummer =
+        //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+        ]/tns:beteiligter/tns:auswahl_beteiligter/*/tns:telekommunikation}}
 
           {{codelist:telekommunikationsart xpath:tns:telekommunikationsart/code}}:
           {{xpath:tns:verbindung}}
@@ -369,8 +420,11 @@
     </div>
 
     <div class="datum-zeile">
-      <!-- Ort des aktuellen Beteiligten -->
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:anschrift/tns:ort}},
+      <!-- Ort des Absenders -->
+      {{#each xpath:(//tns:beteiligung[
+      tns:rolle/tns:rollennummer =
+      //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+      ]/tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift/tns:ort)[1]}}{{xpath:.}},{{/each}}
 
       <!-- Erstellungsdatum der Nachricht im Format TT.MM.JJJJ -->
       {{xpath:concat(
@@ -379,8 +433,6 @@
       substring(//tns:nachrichtenkopf/tns:erstellungszeitpunkt, 1, 4)
       )}}
     </div>
-
-    {{/each}}
 
     <!-- Betreff / Verfahrensgegenstand -->
     <p class="betreff">
@@ -434,26 +486,21 @@
 
     <div class="grundstueck-block">
 
-      <div>
-		{{#each xpath:tns:bundeslandfremdesGrundbuchblatt/tns:amtsgericht}}
-			<span class="label">Amtsgericht:</span>
-		{{/each}}
-        {{xpath:tns:bundeslandfremdesGrundbuchblatt/tns:amtsgericht}}
-      </div>
+      {{#each xpath:tns:bundeslandfremdesGrundbuchblatt}}
+		<div class="grundbuchblatt-block">
+		  {{#each xpath:tns:amtsgericht}}
+			<div><span class="label">Amtsgericht:</span>{{xpath:.}}</div>
+		  {{/each}}
 
-      <div>
-		{{#each xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchbezirk}}
-			<span class="label">Grundbuchbezirk:</span>
-		{{/each}}
-        {{xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchbezirk}}
-      </div>
+		  {{#each xpath:tns:grundbuchbezirk}}
+			<div><span class="label">Grundbuchbezirk:</span>{{xpath:.}}</div>
+		  {{/each}}
 
-      <div>
-		{{#each xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchblatt}}
-			<span class="label">Grundbuchblatt:</span>
-		{{/each}}
-        {{xpath:tns:bundeslandfremdesGrundbuchblatt/tns:grundbuchblatt}}
-      </div>
+		  {{#each xpath:tns:grundbuchblatt}}
+			<div><span class="label">Grundbuchblatt:</span>{{xpath:.}}</div>
+		  {{/each}}
+		</div>
+	  {{/each}}
 
       {{#each xpath:tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:grundstueck}}
 		  <div class="flurstuecke">
@@ -464,6 +511,12 @@
 				<span class="label">Gemarkung:</span>
 				{{xpath:tns:identifikationFlurstueck/tns:gemarkungsschluessel}}
 			  </div>
+			  {{#each xpath:tns:identifikationFlurstueck/tns:flurnummer}}
+				<div>
+				  <span class="label">Flurnummer:</span>
+				  {{xpath:.}}
+				</div>
+			  {{/each}}
 
 			  <div>
 				<span class="label">Flurstück:</span>
@@ -483,54 +536,68 @@
 				  {{/each}}
 				</span>
 			  </div>
-			  
+
+			  {{#each xpath:tns:groesse[normalize-space(.) != '']}}
 			  <div>
-				<span class="label">Größe:</span>
-				{{xpath:tns:groesse}}
+				  <span class="label">Größe:</span>
+				  {{xpath:.}} m²
 			  </div>
+			{{/each}}
 			</div>
 			{{/each}}
 		</div>
 	  {{/each}}
 
 	  {{#each xpath:(tns:buchungsstelle/tns:auswahl_buchungsstelle[tns:erbbaurecht or tns:nutzungsrecht or tns:wegEinheit or tns:miteigentumP3GBO])[1]}}
-		<div class="andere_buchungsstelle">	
+		<div class="andere_buchungsstelle">
 	  {{/each}}
 		<div>
 			{{#each xpath:(tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:erbbaurecht)}}
 				<span class="label">Erbbaurecht</span>
 			{{/each}}
 		</div>
-		
+
 		<div>
 			{{#each xpath:(tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:nutzungsrecht)}}
 				<span class="label">Nutzungsrecht</span>
 			{{/each}}
 		</div>
-		
+
 		<div>
 			{{#each xpath:(tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:wegEinheit)}}
-				<span class="label">WEG-Einheit:</span>{{xpath:tns:sondereigentum/tns:bezeichnung}}
+				<span class="label">WEG-Einheit:</span>
+				{{#each xpath:(tns:anteil/tns:auswahl_anteil)}} <!--Anteil optional-->
+					{{#each xpath:(tns:anteilNumerisch)}}
+						Anteil: {{xpath:tns:zaehler}}/{{xpath:tns:nenner}};
+					{{/each}}
+					{{xpath:tns:anteilSonstiges}}
+				{{/each}}
+				
+				{{xpath:tns:sondereigentum/tns:bezeichnung}}
 			{{/each}}
 		</div>
 		
 		<div>
-			{{#each xpath:(tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:miteigentumP3GBO)}}
-				<span class="label">Miteigentum:</span>{{xpath:tns:anteil}}
+			{{#each xpath:(tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:miteigentumP3GBO/tns:anteil/tns:auswahl_anteil)}} <!--Anteil verpflichtend-->
+				<span class="label">Miteigentum:</span>
+				{{#each xpath:(tns:anteilNumerisch)}}
+					Anteil: {{xpath:tns:zaehler}}/{{xpath:tns:nenner}};
+				{{/each}}
+				{{xpath:tns:anteilSonstiges}}
 			{{/each}}
 		</div>
 	  {{#each xpath:(tns:buchungsstelle/tns:auswahl_buchungsstelle[tns:erbbaurecht or tns:nutzungsrecht or tns:wegEinheit or tns:miteigentumP3GBO])[1]}}
 		</div>
 	  {{/each}}
-  
+
 		<div class="grundstueck-adresse">
-	  
-		  <div>	  
+
+		  <div>
 			{{#each xpath:tns:anschrift/tns:strasse}}
 				<span class="label">Straße/Hausnummer:</span>
 			{{/each}}
 			{{xpath:tns:anschrift/tns:strasse}}
-			{{xpath:tns:anschrift/tns:hausnummer}}		
+			{{xpath:tns:anschrift/tns:hausnummer}}
 		  </div>
 
 		  <div>
@@ -538,23 +605,33 @@
 				<span class="label">PLZ/Ort:</span>
 			{{/each}}
 			{{xpath:tns:anschrift/tns:postleitzahl}}
-			{{xpath:tns:anschrift/tns:ort}}	
-		  </div>  
-		  
-		  <div>
-			{{#each xpath:tns:weitereAngabenZumGrundstueck/tns:grundstuecksart}}
-				<span class="label">Grundstücksart:</span>
-			{{/each}}
-			{{#each xpath:tns:weitereAngabenZumGrundstueck/tns:grundstuecksart}}
-				{{codelist:grundstuecksart xpath:code}}
-			{{/each}} 
-		  </div>  
+			{{xpath:tns:anschrift/tns:ort}}
+		  </div>
+
+		  {{#each xpath:(tns:weitereAngabenZumGrundstueck[tns:grundstuecksart])[1]}}
+			<div>
+			  <span class="label">Grundstücksart:</span>
+			  <span>
+				{{#each xpath:../tns:weitereAngabenZumGrundstueck/tns:grundstuecksart}}
+				  <span class="grundstuecksart-item">{{codelist:grundstuecksart xpath:code}}</span>
+				{{/each}}
+			  </span>
+			</div>
+		  {{/each}}
+
+		  {{#each xpath:tns:weitereAngabenZumGrundstueck/tns:nochZuVermessendeTeilflaeche[normalize-space(.)='true' or normalize-space(.)='1']}}
+			<div><span class="label">Teilfläche:</span>noch zu vermessen</div>
+		  {{/each}}
+
+		  {{#each xpath:tns:weitereAngabenZumGrundstueck/tns:sonstigeAngaben[normalize-space(.) != '']}}
+			<div><span class="label">Sonstige Angaben:</span>{{xpath:.}}</div>
+		  {{/each}}
 		</div>
 
 	</div>
 
     {{/each}}
-	
+
 	<!-- fachdaten gibt es genau einmal -->
 	<!-- artDesRechtsgeschaefts gibt 0 bis ein mal -->
 	<!-- Art und Freitext gibt es ebenfalls nur 0-1 mal -->
@@ -566,12 +643,36 @@
 				</span>
 			{{/each}}
 		   
-		   	{{#each xpath:tns:art[code='005']}}
-				<span id="art">
-				    {{xpath://tns:fachdaten/tns:artDesRechtsgeschaefts/tns:freitext}}
+		   	<!-- Der Freitext steht bei "Sonstiges" (005), laut Schema aber auch ohne Art oder zusätzlich zu ihr -->
+		   	{{#each xpath:tns:freitext[normalize-space(.) != '']}}
+				<span>
+				    {{xpath:.}}
 				</span>
 		   {{/each}}
 	{{/each}} 
+
+	{{#each xpath:(//tns:fachdaten/tns:gegenleistung)[1]}}
+		<h3>Gegenleistung:</h3>
+	{{/each}}
+
+	{{#each xpath://tns:fachdaten/tns:gegenleistung}}
+		<div class="gegenleistung-block">
+		  {{#each xpath:tns:artDerGegenleistung/code}}
+			<div><span class="label">Art der Gegenleistung:</span>{{codelist:gegenleistung xpath:.}}</div>
+		  {{/each}}
+
+		  {{#each xpath:tns:freitext}}
+			<div><span class="label">Beschreibung:</span>{{xpath:.}}</div>
+		  {{/each}}
+
+		  {{#each xpath:tns:betrag/tns:zahl}}
+			<div>
+			  <span class="label">Betrag:</span>
+			  {{xpath:concat(normalize-space(.), ' ', (../tns:auswahl_waehrung/tns:waehrung/code | ../tns:auswahl_waehrung/tns:historischeWaehrung | ../tns:auswahl_waehrung/tns:elektronischeWaehrung))}}
+			</div>
+		  {{/each}}
+		</div>
+	{{/each}}
 	
 	{{#each xpath:(//tns:beteiligung[
     tns:rolle/tns:rollenbezeichnung/code='057'
@@ -589,19 +690,25 @@
     <div class="person-block">
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:organisation/tns:bezeichnung/tns:bezeichnung.aktuell}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namensvorsatz}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namenszusatz}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:bezeichnung/tns:bezeichnung.aktuell}}
 
       <br>
+	  {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/tns:organisation)[1]}}
+		{{xpath:tns:sitz/tns:postleitzahl}} {{xpath:tns:sitz/tns:ort}} 
+		<br>
+	  {{/each}}
 
       {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
-      {{xpath:tns:strasse}}
-      {{xpath:tns:hausnummer}}
+		  {{xpath:tns:strasse}}
+		  {{xpath:tns:hausnummer}}
 
-      <br>
+		  <br>
 
-      {{xpath:tns:postleitzahl}}
-      {{xpath:tns:ort}}
+		  {{xpath:tns:postleitzahl}}
+		  {{xpath:tns:ort}}
       {{/each}}
 
       {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
@@ -631,19 +738,25 @@
     <div class="person-block">
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:organisation/tns:bezeichnung/tns:bezeichnung.aktuell}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namensvorsatz}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namenszusatz}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:bezeichnung/tns:bezeichnung.aktuell}}
 
       <br>
+	  {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/tns:organisation)[1]}}
+		{{xpath:tns:sitz/tns:postleitzahl}} {{xpath:tns:sitz/tns:ort}} 
+		<br>
+	  {{/each}}
 
       {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
-      {{xpath:tns:strasse}}
-      {{xpath:tns:hausnummer}}
+		  {{xpath:tns:strasse}}
+		  {{xpath:tns:hausnummer}}
 
-      <br>
+		  <br>
 
-      {{xpath:tns:postleitzahl}}
-      {{xpath:tns:ort}}
+		  {{xpath:tns:postleitzahl}}
+		  {{xpath:tns:ort}}
       {{/each}}
 
       {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
@@ -673,19 +786,25 @@
     <div class="person-block">
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:organisation/tns:bezeichnung/tns:bezeichnung.aktuell}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namensvorsatz}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namenszusatz}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:bezeichnung/tns:bezeichnung.aktuell}}
 
       <br>
+	  {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/tns:organisation)[1]}}
+		{{xpath:tns:sitz/tns:postleitzahl}} {{xpath:tns:sitz/tns:ort}} 
+		<br>
+	  {{/each}}
 
       {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
-      {{xpath:tns:strasse}}
-      {{xpath:tns:hausnummer}}
+		  {{xpath:tns:strasse}}
+		  {{xpath:tns:hausnummer}}
 
-      <br>
+		  <br>
 
-      {{xpath:tns:postleitzahl}}
-      {{xpath:tns:ort}}
+		  {{xpath:tns:postleitzahl}}
+		  {{xpath:tns:ort}}
       {{/each}}
 
       {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
@@ -715,19 +834,25 @@
     <div class="person-block">
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
       {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
-      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:organisation/tns:bezeichnung/tns:bezeichnung.aktuell}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namensvorsatz}}
+	  {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namenszusatz}}
+      {{xpath:tns:beteiligter/tns:auswahl_beteiligter/*/tns:bezeichnung/tns:bezeichnung.aktuell}}
 
       <br>
+	  {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/tns:organisation)[1]}}
+		{{xpath:tns:sitz/tns:postleitzahl}} {{xpath:tns:sitz/tns:ort}} 
+		<br>
+	  {{/each}}
 
       {{#each xpath:(tns:beteiligter/tns:auswahl_beteiligter/*/tns:anschrift)[1]}}
-      {{xpath:tns:strasse}}
-      {{xpath:tns:hausnummer}}
+		  {{xpath:tns:strasse}}
+		  {{xpath:tns:hausnummer}}
 
-      <br>
+		  <br>
 
-      {{xpath:tns:postleitzahl}}
-      {{xpath:tns:ort}}
+		  {{xpath:tns:postleitzahl}}
+		  {{xpath:tns:ort}}
       {{/each}}
 
       {{#each xpath:tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:geburt/tns:geburtsdatum[string-length(normalize-space(.))=10]}}
@@ -752,16 +877,31 @@
         Fall 2: Keine ref.rollennummer vorhanden.
         Dann wird auswahl_kommunikationspartner/sonstige verwendet.
     -->
-    <div class="sachbearbeiter">
+    <div class="sachbearbeiter">	
+	  {{xpath://tns:beteiligung[
+      tns:rolle/tns:rollennummer =
+      //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+      ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:titel}}
+	
       {{xpath://tns:beteiligung[
       tns:rolle/tns:rollennummer =
       //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
       ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:vorname}}
+	  
+	  {{xpath://tns:beteiligung[
+      tns:rolle/tns:rollennummer =
+      //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+      ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namensvorsatz}}
 
       {{xpath://tns:beteiligung[
       tns:rolle/tns:rollennummer =
       //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
       ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:nachname}}
+	  
+	  {{xpath://tns:beteiligung[
+      tns:rolle/tns:rollennummer =
+      //tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten//tns:ref.rollennummer[not(*)]
+      ]/tns:beteiligter/tns:auswahl_beteiligter/tns:natuerlichePerson/tns:vollerName/tns:namenszusatz}}
 
       {{xpath://tns:absender/tns:informationen[
       not(tns:auswahl_verweisGrunddaten/tns:ref.rollennummer)
