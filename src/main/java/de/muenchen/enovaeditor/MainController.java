@@ -160,8 +160,10 @@ public class MainController {
             return;
         }
 
-        Path selectedXmlPath = selectedFile.toPath();
+        openMessage(selectedFile.toPath());
+    }
 
+    private void openMessage(Path selectedXmlPath) {
         // Auch wenn die Datei danach abgelehnt wird, arbeitet die Sachbearbeitung weiter in diesem Ordner.
         lastXmlDirectory = selectedXmlPath.getParent();
         editorStateStore.saveLastXmlDirectory(lastXmlDirectory);
@@ -170,18 +172,10 @@ public class MainController {
 
         openedMessage.set(null);
 
-        Path outputHtml = null;
+        OpenedMessage message;
 
         try {
-            OpenedMessage message = editor.open(selectedXmlPath);
-
-            outputHtml = editor.writePreview(message);
-
-            openHtmlInBrowser(
-                    outputHtml,
-                    "Die HTML-Vorschau wurde gespeichert. Öffnen Sie die HTML-Datei bei Bedarf manuell.",
-                    List.of(new ErrorDetail("HTML-Datei", outputHtml.toString()))
-            );
+            message = editor.open(selectedXmlPath);
 
             createDecisionFields(editor.requests(message));
 
@@ -201,10 +195,6 @@ public class MainController {
             List<ErrorDetail> context = new ArrayList<>();
             context.add(new ErrorDetail("Ausgewählte Datei", selectedXmlPath.toString()));
 
-            if (outputHtml != null) {
-                context.add(new ErrorDetail("Gespeicherte HTML-Datei", outputHtml.toString()));
-            }
-
             ProblemDialog.show(
                     Alert.AlertType.ERROR,
                     "Datei kann nicht verarbeitet werden",
@@ -214,6 +204,17 @@ public class MainController {
             );
             return;
         }
+
+        // Das Formular ist ab hier benutzbar; die Vorschau darf es weder aufhalten noch sperren.
+        OpenedMessage previewMessage = message.copy();
+
+        showHtmlInBackground(
+                () -> editor.writePreview(previewMessage),
+                "HTML-Vorschau fehlgeschlagen",
+                "Die Nachricht ist geöffnet und kann beantwortet werden. Die HTML-Vorschau konnte nicht erstellt werden.",
+                "Die HTML-Vorschau wurde gespeichert. Öffnen Sie die HTML-Datei bei Bedarf manuell.",
+                List.of(new ErrorDetail("Geöffnete Datei", selectedXmlPath.toString()))
+        );
     }
 
     @FXML
@@ -225,7 +226,7 @@ public class MainController {
 
             List<DecisionChoice> decisions = decisionRows.stream()
                     .map(row -> new DecisionChoice(
-                            row.requestCode(),
+                            row.request().code(),
                             row.decisionComboBox().getValue().code(),
                             row.requestIndex()))
                     .toList();
@@ -245,28 +246,12 @@ public class MainController {
             return;
         }
 
-        Path outputHtml;
-
-        try {
-            outputHtml = editor.writeAnswerPreview(answer);
-        } catch (Exception exception) {
-            ProblemDialog.show(
-                    Alert.AlertType.WARNING,
-                    "Antwort gespeichert – HTML-Ansicht fehlgeschlagen",
-                    "Die Antwort-XML wurde erfolgreich gespeichert. Die HTML-Ansicht konnte nicht erstellt werden.",
-                    exception,
-                    List.of(new ErrorDetail("Gespeicherte XML-Datei", answer.xmlPath().toString()))
-            );
-            return;
-        }
-
-        openHtmlInBrowser(
-                outputHtml,
+        showHtmlInBackground(
+                () -> editor.writeAnswerPreview(answer),
+                "Antwort gespeichert – HTML-Ansicht fehlgeschlagen",
+                "Die Antwort-XML wurde erfolgreich gespeichert. Die HTML-Ansicht konnte nicht erstellt werden.",
                 "Antwort-XML und HTML-Ansicht wurden gespeichert. Öffnen Sie die HTML-Datei bei Bedarf manuell.",
-                List.of(
-                        new ErrorDetail("Gespeicherte XML-Datei", answer.xmlPath().toString()),
-                        new ErrorDetail("HTML-Datei", outputHtml.toString())
-                )
+                List.of(new ErrorDetail("Gespeicherte XML-Datei", answer.xmlPath().toString()))
         );
     }
 
@@ -489,7 +474,7 @@ public class MainController {
 
     private void addDecisionRow(Request request, Integer requestIndex) {
         ComboBox<CodelistEntry> comboBox = createDecisionComboBox(request.allowedDecisions());
-        decisionRows.add(new DecisionRow(request.code(), requestIndex, comboBox));
+        decisionRows.add(new DecisionRow(request, requestIndex, comboBox));
         // Wie in der Antwort: Ersuchen der Nachricht nach Position, im Formular hinzugefügte Fragen danach.
         decisionRows.sort(Comparator.comparing(
                 DecisionRow::requestIndex,
@@ -525,10 +510,7 @@ public class MainController {
                     : decisionRow.requestIndex() + ". ";
             Label label = new Label(
                     position + formatCodelistEntry(
-                            new CodelistEntry(
-                                    decisionRow.requestCode(),
-                                    configuration.requestLabel(decisionRow.requestCode())
-                            )
+                            new CodelistEntry(decisionRow.request().code(), decisionRow.request().label())
                     )
             );
             label.setWrapText(true);
@@ -543,12 +525,25 @@ public class MainController {
             });
 
             multipleDecisionGrid.add(label, 0, row);
-            multipleDecisionGrid.add(decisionRow.decisionComboBox(), 1, row);
+            multipleDecisionGrid.add(
+                    decisionRow.request().isAnswerable() ? decisionRow.decisionComboBox() : createNotAnswerableHint(),
+                    1,
+                    row
+            );
             multipleDecisionGrid.add(removeButton, 2, row);
         }
 
         updateDecisionMissing();
         updateAddRequestItems();
+    }
+
+    // Ohne Auswahl bleibt die Entscheidung offen; die Antwort lässt sich erst nach dem Entfernen der Frage erzeugen.
+    private static Label createNotAnswerableHint() {
+        Label hint = new Label(
+                "Für diese Frage sind keine Entscheidungen eingerichtet. Entfernen Sie sie, um die übrigen zu beantworten."
+        );
+        hint.setWrapText(true);
+        return hint;
     }
 
     private ComboBox<CodelistEntry> createDecisionComboBox(List<CodelistEntry> allowedDecisionEntries) {
@@ -821,7 +816,7 @@ public class MainController {
     // außer die Nachricht enthält sie an einer Position, die keine Zeile mehr hat.
     private void updateAddRequestItems() {
         Set<String> codesInForm = decisionRows.stream()
-                .map(DecisionRow::requestCode)
+                .map(row -> row.request().code())
                 .collect(Collectors.toSet());
 
         List<CodelistEntry> requestTypes = configuration == null
@@ -895,26 +890,42 @@ public class MainController {
     }
 
     // requestIndex: Position des Ersuchens in der Nachricht ab 1, null bei einer im Formular hinzugefügten Frage.
-    private record DecisionRow(String requestCode, Integer requestIndex, ComboBox<CodelistEntry> decisionComboBox) {
+    private record DecisionRow(Request request, Integer requestIndex, ComboBox<CodelistEntry> decisionComboBox) {
     }
 
-    private void openHtmlInBrowser(
-            Path htmlPath,
-            String workflowHint,
-            List<ErrorDetail> successfulResults
+    private interface HtmlSupplier {
+        Path write() throws Exception;
+    }
+
+    private void showHtmlInBackground(
+            HtmlSupplier html,
+            String failureTitle,
+            String failureHint,
+            String browserFailureHint,
+            List<ErrorDetail> context
     ) {
         CompletableFuture.runAsync(() -> {
+            Path htmlPath;
+
+            try {
+                htmlPath = html.write();
+            } catch (Exception exception) {
+                showWarningLater(failureTitle, failureHint, exception, context);
+                return;
+            }
+
             try {
                 browserOpener.open(htmlPath);
             } catch (Exception exception) {
-                Platform.runLater(() -> ProblemDialog.show(
-                        Alert.AlertType.WARNING,
-                        "Browser konnte nicht geöffnet werden",
-                        workflowHint,
-                        exception,
-                        successfulResults
-                ));
+                List<ErrorDetail> details = new ArrayList<>(context);
+                details.add(new ErrorDetail("HTML-Datei", htmlPath.toString()));
+
+                showWarningLater("Browser konnte nicht geöffnet werden", browserFailureHint, exception, details);
             }
         });
+    }
+
+    private static void showWarningLater(String title, String hint, Exception exception, List<ErrorDetail> details) {
+        Platform.runLater(() -> ProblemDialog.show(Alert.AlertType.WARNING, title, hint, exception, details));
     }
 }
