@@ -69,8 +69,28 @@ class AnswerPerRequestIndexTest {
                 new DecisionChoice("018", "003"),
                 new DecisionChoice("018", "001")));
 
-        assertEquals(List.of("003", "001"), texts(new XmlLoader().load(answer.xmlPath().toFile()),
-                DECISIONS_XPATH + "/tns:sachentscheidung/code"));
+        Document saved = new XmlLoader().load(answer.xmlPath().toFile());
+        String label = "Antwort auf die Frage: " + editor.configuration().requestLabel("018") + " (018)";
+
+        assertEquals(List.of("003", "001"), texts(saved, DECISIONS_XPATH + "/tns:sachentscheidung/code"));
+        // Zwei gleiche Fragen bleiben nur mit der Position unterscheidbar.
+        assertEquals(List.of(label + ", Ersuchen 1", label + ", Ersuchen 2"),
+                texts(saved, DECISIONS_XPATH + "/tns:hinweise_sonstige"));
+    }
+
+    @Test
+    void anAnswerWithoutPositionBelongsToTheOpenOccurrence() throws Exception {
+        OpenedMessage message = open(new String[]{"018", null}, new String[]{"018", "Garten"});
+
+        SavedAnswer answer = editor.writeAnswer(message, request(
+                DecisionChoice.forRequestAt(1, "018", "001"),
+                new DecisionChoice("018", "003"),
+                new DecisionChoice("018", "003")));
+
+        String label = "Antwort auf die Frage: " + editor.configuration().requestLabel("018") + " (018)";
+
+        assertEquals(List.of(label + ", Ersuchen 1", label + ", Ersuchen 2: Garten", label),
+                texts(new XmlLoader().load(answer.xmlPath().toFile()), DECISIONS_XPATH + "/tns:hinweise_sonstige"));
     }
 
     @Test

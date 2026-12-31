@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -547,11 +548,14 @@ public final class EnovaEditor {
             requireEveryRequest(message, choices);
         }
 
-        List<String> requestNotes = anyIndexed ? requestNotes(message) : List.of();
+        List<Integer> positions = positions(message, choices);
+        List<String> requestNotes = requestNotes(message);
 
         List<DecisionAnswer> decisions = new ArrayList<>();
 
-        for (DecisionChoice choice : choices) {
+        for (int i = 0; i < choices.size(); i++) {
+            DecisionChoice choice = choices.get(i);
+            Integer position = positions.get(i);
             String requestCode = choice.requestCode();
 
             if (!configuration.hasDecisionMapping(requestCode)) {
@@ -579,8 +583,8 @@ public final class EnovaEditor {
                     requestCode,
                     configuration.requestLabel(requestCode),
                     choice.decisionCode(),
-                    repeated(message, choice) ? choice.requestIndex() : null,
-                    repeated(message, choice) ? requestNotes.get(choice.requestIndex() - 1) : null,
+                    position,
+                    position == null ? null : requestNotes.get(position - 1),
                     choice.isPartial()
                             ? choice.parcels().stream()
                             .map(number -> parcels.get(number - 1).label())
@@ -700,10 +704,30 @@ public final class EnovaEditor {
     }
 
     // Nur bei einem wiederholten Ersuchen nennt der Hinweis Position und Hinweis des Ersuchens,
-    // damit sich die Antwort auf eine Nachricht ohne Wiederholung nicht ändert.
-    private static boolean repeated(OpenedMessage message, DecisionChoice choice) {
-        return choice.requestIndex() != null
-                && message.requestCodes().stream().filter(choice.requestCode()::equals).count() > 1;
+    // damit sich die Antwort auf eine Nachricht ohne Wiederholung nicht ändert (dort null).
+    // Ohne angegebene Position gilt eine Entscheidung dem ersten noch offenen Vorkommen ihres Codes.
+    private static List<Integer> positions(OpenedMessage message, List<DecisionChoice> choices) {
+        List<String> codes = message.requestCodes();
+        Set<Integer> taken = choices.stream().map(DecisionChoice::requestIndex).filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        List<Integer> positions = new ArrayList<>();
+
+        for (DecisionChoice choice : choices) {
+            Integer position = choice.requestIndex();
+
+            if (codes.stream().filter(code -> code.equals(choice.requestCode())).count() < 2) {
+                position = null;
+            } else if (position == null) {
+                position = IntStream.rangeClosed(1, codes.size()).boxed()
+                        .filter(index -> codes.get(index - 1).equals(choice.requestCode()) && taken.add(index))
+                        .findFirst()
+                        .orElse(null);
+            }
+
+            positions.add(position);
+        }
+
+        return positions;
     }
 
     private static AnswerRejectedException missingAnswer(int index, String requestCode) {
