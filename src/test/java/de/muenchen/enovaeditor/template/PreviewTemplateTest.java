@@ -93,6 +93,27 @@ class PreviewTemplateTest {
         }
     }
 
+    @Test
+    void showsEveryUnitOfCondominiumProperty() throws Exception {
+        String changed = replace("(?s)<tns:buchungsstelle>.*?</tns:buchungsstelle>", """
+                <tns:buchungsstelle><tns:lfdNummer>3</tns:lfdNummer><tns:auswahl_buchungsstelle><tns:wegEinheit>
+                <tns:aufgeteilteBuchungstelle><tns:auswahl_buchungsstelle><tns:grundstueck><tns:flurstuecke>
+                <tns:identifikationFlurstueck><tns:gemarkungsschluessel>8694</tns:gemarkungsschluessel>
+                <tns:flurstuecksnummer><tns:zaehler>987</tns:zaehler><tns:nenner>46</tns:nenner></tns:flurstuecksnummer>
+                </tns:identifikationFlurstueck></tns:flurstuecke></tns:grundstueck></tns:auswahl_buchungsstelle>
+                </tns:aufgeteilteBuchungstelle>
+                <tns:sondereigentum><tns:nummer>WE-12</tns:nummer><tns:bezeichnung>Wohnung</tns:bezeichnung></tns:sondereigentum>
+                <tns:sondereigentum><tns:nummer>TG-12</tns:nummer><tns:bezeichnung>Tiefgarage</tns:bezeichnung></tns:sondereigentum>
+                <tns:stockwerkseigentum>false</tns:stockwerkseigentum></tns:wegEinheit></tns:auswahl_buchungsstelle></tns:buchungsstelle>""");
+
+        for (TemplateSource template : templates()) {
+            String html = render(template, changed);
+
+            assertTrue(html.contains("Wohnung Nr. WE-12, Tiefgarage Nr. TG-12"), html);
+            assertTrue(html.contains("Flurstück der Anlage: Gemarkung 8694, 987/46"), html);
+        }
+    }
+
     private static List<TemplateSource> templates() throws Exception {
         TemplateLoader loader = new TemplateLoader(TestHome.REPOSITORY);
         return List.of(loader.loadInputTemplate(), loader.loadOutputTemplate());

@@ -573,7 +573,24 @@
 					{{xpath:tns:anteilSonstiges}}
 				{{/each}}
 				
-				{{xpath:tns:sondereigentum/tns:bezeichnung}}
+				{{#each xpath:tns:sondereigentum}}
+					{{xpath:tns:bezeichnung}}{{#each xpath:tns:nummer[normalize-space(.) != '']}} Nr. {{xpath:.}}{{/each}}{{#each xpath:self::*[following-sibling::tns:sondereigentum]}},{{/each}}
+				{{/each}}
+
+				{{#each xpath:tns:aufgeteilteBuchungstelle//tns:flurstuecke/tns:identifikationFlurstueck}}
+					<div>
+						<span class="label">Flurstück der Anlage:</span>
+						Gemarkung {{xpath:tns:gemarkungsschluessel}},
+						{{#each xpath:tns:flurnummer}}
+							Flur {{xpath:.}},
+						{{/each}}
+						{{xpath:concat(
+						tns:flurstuecksnummer/tns:zaehler,
+						substring('/', 1, number(boolean(tns:flurstuecksnummer/tns:nenner))),
+						tns:flurstuecksnummer/tns:nenner
+						)}}
+					</div>
+				{{/each}}
 			{{/each}}
 		</div>
 		
