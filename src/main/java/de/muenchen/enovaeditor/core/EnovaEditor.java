@@ -1,5 +1,6 @@
 package de.muenchen.enovaeditor.core;
 
+import de.muenchen.enovaeditor.config.caseworker.CaseworkerConfigLoader;
 import de.muenchen.enovaeditor.config.SenderConfigLoader;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
@@ -27,7 +28,6 @@ import org.w3c.dom.Node;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.text.Normalizer;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
@@ -280,8 +280,10 @@ public final class EnovaEditor {
         List<DecisionAnswer> decisions = checkedDecisions(message, request);
         List<AttachedFile> attachments = checkedAttachments(request.attachments());
 
-        String fileNumber = checkedFileNumber(request.fileNumber());
+        String fileNumber = XJustizText.requireValid(request.fileNumber(), XJustizText.Type.C,
+                "Das Aktenzeichen enthält ein Zeichen, das XJustiz nicht zulässt.");
         new SenderConfigLoader(home.applicationDirectory()).requireConfiguredSender();
+        new CaseworkerConfigLoader().requireValidText(request.caseworkersFile(), request.caseworkerName());
 
         String messageId = messageId(request);
         OffsetDateTime createdAt = request.createdAt() != null
@@ -501,34 +503,6 @@ public final class EnovaEditor {
         }
 
         return request.messageId();
-    }
-
-    // Zerlegte Umlaute (etwa aus macOS) werden zusammengesetzt, wie DIN 91379 es verlangt; am Text ändert das nichts.
-    private static String checkedFileNumber(String fileNumber) throws AppException {
-        String normalized = Normalizer.normalize(fileNumber, Normalizer.Form.NFC);
-        int position = XJustizText.firstInvalid(normalized);
-
-        if (position < 0) {
-            return normalized;
-        }
-
-        int character = normalized.codePointAt(position);
-        List<ErrorDetail> details = new ArrayList<>();
-        details.add(new ErrorDetail(
-                "Zeichen",
-                (Character.isISOControl(character) ? "" : "„" + Character.toString(character) + "“ ")
-                        + "(U+%04X)".formatted(character)
-        ));
-        details.add(new ErrorDetail("Stelle", String.valueOf(normalized.codePointCount(0, position) + 1)));
-
-        if (character == 0xFFFD) {
-            details.add(new ErrorDetail(
-                    "Mögliche Ursache",
-                    "Der Aufruf lief ohne UTF-8-Zeichensatz; Umlaute kommen dann beschädigt an."
-            ));
-        }
-
-        throw new AppException("Das Aktenzeichen enthält ein Zeichen, das XJustiz nicht zulässt.", details);
     }
 
     // Die Oberfläche lässt unvollständige Angaben gar nicht zu. Andere Aufrufer müssen hier scheitern.

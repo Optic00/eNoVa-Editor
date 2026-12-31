@@ -117,5 +117,19 @@ public class CaseworkerConfigLoader {
         return caseworkers;
     }
 
+    /**
+     * Lehnt einen Kontakt ab, dessen Angaben ein Zeichen enthalten, das XJustiz in dem Feld nicht zulässt.
+     * Ein Kontakt, den die Datei nicht enthält, fällt erst beim Erzeugen der Antwort auf.
+     */
+    public void requireValidText(Path file, String name) throws AppException {
+        Document document = xmlLoader.load(ApplicationFileUtil.requireReadableFile(file).toFile());
+
+        for (Node child = document.getDocumentElement().getFirstChild(); child != null; child = child.getNextSibling()) {
+            if (child instanceof Element entry && entry.getAttribute("name").equals(name)) {
+                ContactText.requireValid(entry, new ErrorDetail("Datei", file.toString()),
+                        new ErrorDetail("Kontakt", name));
+            }
+        }
+    }
 
 }

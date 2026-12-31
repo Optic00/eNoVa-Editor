@@ -405,6 +405,54 @@ class EnovaEditorAnswerTest {
     }
 
     @Test
+    void rejectsSenderAndContactTextThatXJustizDoesNotAllow() throws Exception {
+        Path contacts = home.applicationDirectory().resolve("caseworkers.xml");
+        String original = Files.readString(contacts);
+
+        Files.writeString(contacts, original.replace(">7b<", ">7\u20139<"));
+        AppException exception = assertThrows(AppException.class, () -> editor.writeAnswer(message, withFileNumber("1")));
+
+        assertEquals("Die Kontaktdaten enthalten ein Zeichen, das XJustiz nicht zulässt.", exception.getMessage());
+        assertEquals(List.of(
+                new ErrorDetail("Datei", contacts.toString()),
+                new ErrorDetail("Kontakt", "Bürgermeister"),
+                new ErrorDetail("Feld", "Hausnummer"),
+                new ErrorDetail("Zeichen", "„\u2013“ (U+2013)"),
+                new ErrorDetail("Stelle", "2")), exception.details());
+
+        // Fehler in einem anderen Kontakt halten die Antwort nicht auf.
+        Files.writeString(contacts, original.replace(">Antonia<", ">Antonia 2<"));
+        editor.writeAnswer(message, withFileNumber("1"));
+        Files.delete(answerFile());
+        Files.writeString(contacts, original);
+
+        Path sender = home.applicationDirectory().resolve("sender-config.xml");
+        Files.writeString(sender, "<sender><name>Stadt Probe \u2013 Bauamt</name></sender>");
+        assertMessage("Der Name der Behörde in \"sender-config.xml\" enthält ein Zeichen, das XJustiz nicht zulässt.",
+                withFileNumber("1"));
+        assertOnlyTheMessageExists();
+    }
+
+    @Test
+    void composesDecomposedUmlautsOfSenderAndContact() throws Exception {
+        Path contacts = home.applicationDirectory().resolve("caseworkers.xml");
+        Files.writeString(contacts, Files.readString(contacts).replace(">Haltenau<", ">Mu\u0308nster<"));
+        Files.writeString(home.applicationDirectory().resolve("sender-config.xml"),
+                "<sender><name>\n  Stadt\n  Mu\u0308nster </name></sender>");
+
+        Document saved = new XmlLoader().load(editor.writeAnswer(message, withFileNumber("1")).xmlPath().toFile());
+
+        assertEquals(List.of("Stadt M\u00FCnster"), texts(saved, "//tns:absender//tns:sonstige"));
+        assertEquals(List.of("M\u00FCnster"), texts(saved, "//tns:beteiligung[last()]//tns:ort"));
+    }
+
+    private Path answerFile() throws Exception {
+        try (var files = Files.list(work)) {
+            return files.filter(file -> !file.equals(message.path())).findFirst().orElseThrow();
+        }
+    }
+
+    @Test
     void composesDecomposedUmlautsInTheFileNumber() throws Exception {
         SavedAnswer answer = editor.writeAnswer(message, withFileNumber("Bu\u0308ro 7"));
 

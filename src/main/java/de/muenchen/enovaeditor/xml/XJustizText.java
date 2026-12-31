@@ -1,21 +1,48 @@
 package de.muenchen.enovaeditor.xml;
 
+import de.muenchen.enovaeditor.error.AppException;
+import de.muenchen.enovaeditor.error.ErrorDetail;
+
+import java.text.Normalizer;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 
 /**
- * Zeichenvorrat für Freitext in XJustiz: der Datentyp C nach DIN 91379, den das Schema unter anderem für das
- * Aktenzeichen verlangt. Zeichen außerhalb, etwa der Gedankenstrich, machen eine Nachricht schemaungültig.
+ * Zeichenvorrat für Text in XJustiz nach DIN 91379. Zeichen außerhalb, etwa der Gedankenstrich, machen eine
+ * Nachricht schemaungültig.
  */
 public final class XJustizText {
 
-    // Je zwei Zeichen: Anfang und Ende eines zulässigen Bereichs.
-    private static final String RANGES =
-            "\t\n\r\r ~\u00A0\u00AC\u00AE\u017E\u0187\u0188\u018F\u018F\u0197\u0197\u01A0\u01A1\u01AF\u01B0"
+    // Je zwei Zeichen: Anfang und Ende eines zulässigen Bereichs. Diese Bereiche gelten für jeden Datentyp.
+    private static final String COMMON_RANGES =
+            "\u0187\u0188\u018F\u018F\u0197\u0197\u01A0\u01A1\u01AF\u01B0"
                     + "\u01B7\u01B7\u01CD\u01DC\u01DE\u01DF\u01E2\u01F0\u01F4\u01F5\u01F8\u01FF\u0212\u0213\u0218\u021B"
                     + "\u021E\u021F\u0227\u0233\u0259\u0259\u0268\u0268\u0292\u0292\u02B9\u02BA\u02BE\u02BF\u02C8\u02C8"
                     + "\u02CC\u02CC\u1E02\u1E03\u1E06\u1E07\u1E0A\u1E11\u1E17\u1E17\u1E1C\u1E2B\u1E2F\u1E37\u1E3A\u1E3B"
                     + "\u1E40\u1E49\u1E52\u1E5B\u1E5E\u1E63\u1E6A\u1E6F\u1E80\u1E87\u1E8C\u1E97\u1E9E\u1E9E\u1EA0\u1EF9"
-                    + "\u2019\u2019\u2021\u2021\u20AC\u20AC";
+                    + "\u2019\u2019\u2021\u2021";
+
+    /** Datentyp eines Feldes nach DIN 91379. */
+    public enum Type {
+        /** Namen natürlicher Personen. */
+        A("  ''" + ",.AZ`z~~\u00A8\u00A8\u00B4\u00B4\u00B7\u00B7\u00C0\u00D6\u00D8\u00F6\u00F8\u017E"),
+        /** Sonstige Namen, etwa Straße, Hausnummer und Ort. */
+        B(" ~\u00A1\u00A3\u00A5\u00A5\u00A7\u00AC\u00AE\u00B7\u00B9\u00BB\u00BF\u017E\u20AC\u20AC"),
+        /** Freitext, unter anderem das Aktenzeichen. */
+        C("\t\n\r\r ~\u00A0\u00AC\u00AE\u017E\u20AC\u20AC"),
+        /** Namen von Organisationen und Behörden. */
+        D(" ~\u00A1\u00AC\u00AE\u017E\u0192\u0192\u02B0\u02B0\u02B3\u02B3\u02C6\u02C6\u02DC\u02DC\u02E2\u02E2"
+                + "\u0386\u0386\u0388\u038A\u038C\u038C\u038E\u03A1\u03A3\u03CE\u1D48\u1D48\u1D57\u1D57"
+                + "\u2018\u201A\u201C\u201E\u2020\u2021\u2026\u2026\u2030\u2030\u2032\u2033\u2039\u203A"
+                + "\u2070\u2070\u2074\u2079\u207F\u2089\u20AC\u20AC\u2122\u2122\u221E\u221E\u2264\u2265");
+
+        private final String ranges;
+
+        Type(String ranges) {
+            this.ranges = ranges + COMMON_RANGES;
+        }
+    }
 
     // Zulässige Folgen aus Grundbuchstabe und kombinierenden Zeichen, für die Unicode kein einzelnes Zeichen hat.
     private static final Set<String> SEQUENCES = Set.of((
@@ -41,12 +68,53 @@ public final class XJustizText {
     private XJustizText() {
     }
 
+    /** Setzt zerlegte Umlaute (etwa aus macOS) zusammen, wie DIN 91379 es verlangt; am Text ändert das nichts. */
+    public static String normalize(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFC);
+    }
+
+    /**
+     * Lehnt einen Text mit einem unzulässigen Zeichen ab.
+     *
+     * @param message Fehlermeldung; Zeichen und Stelle stehen in den Details
+     * @param context weitere Details, die vor Zeichen und Stelle stehen
+     * @return der Text, wie ihn {@link #normalize(String)} liefert
+     */
+    public static String requireValid(String text, Type type, String message, ErrorDetail... context)
+            throws AppException {
+
+        String normalized = normalize(text);
+        int position = firstInvalid(normalized, type);
+
+        if (position < 0) {
+            return normalized;
+        }
+
+        int character = normalized.codePointAt(position);
+        List<ErrorDetail> details = new ArrayList<>(List.of(context));
+        details.add(new ErrorDetail(
+                "Zeichen",
+                (Character.isISOControl(character) ? "" : "„" + Character.toString(character) + "“ ")
+                        + "(U+%04X)".formatted(character)
+        ));
+        details.add(new ErrorDetail("Stelle", String.valueOf(normalized.codePointCount(0, position) + 1)));
+
+        if (character == 0xFFFD) {
+            details.add(new ErrorDetail(
+                    "Mögliche Ursache",
+                    "Der Text wurde mit einem falschen Zeichensatz (nicht UTF-8) übergeben oder gespeichert."
+            ));
+        }
+
+        throw new AppException(message, details);
+    }
+
     /** @return Stelle des ersten unzulässigen Zeichens ab 0, {@code -1} wenn der Text zulässig ist */
-    public static int firstInvalid(String text) {
+    public static int firstInvalid(String text, Type type) {
         int position = 0;
 
         while (position < text.length()) {
-            int length = allowedLength(text, position);
+            int length = allowedLength(text, position, type);
 
             if (length == 0) {
                 return position;
@@ -58,7 +126,7 @@ public final class XJustizText {
         return -1;
     }
 
-    private static int allowedLength(String text, int position) {
+    private static int allowedLength(String text, int position, Type type) {
         for (int length = Math.min(LONGEST_SEQUENCE, text.length() - position); length > 1; length--) {
             if (SEQUENCES.contains(text.substring(position, position + length))) {
                 return length;
@@ -67,8 +135,8 @@ public final class XJustizText {
 
         char character = text.charAt(position);
 
-        for (int i = 0; i < RANGES.length(); i += 2) {
-            if (character >= RANGES.charAt(i) && character <= RANGES.charAt(i + 1)) {
+        for (int i = 0; i < type.ranges.length(); i += 2) {
+            if (character >= type.ranges.charAt(i) && character <= type.ranges.charAt(i + 1)) {
                 return 1;
             }
         }

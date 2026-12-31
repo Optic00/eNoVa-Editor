@@ -448,6 +448,7 @@ public final class CaseworkerDialog {
         entry.setAttribute("name", text(vollerName, "vorname").trim() + " " + text(vollerName, "nachname").trim());
 
         try {
+            ContactText.requireValid(entry);
             writeUserFile();
             return true;
 
