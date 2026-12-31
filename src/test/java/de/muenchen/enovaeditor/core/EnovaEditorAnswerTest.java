@@ -305,9 +305,10 @@ class EnovaEditorAnswerTest {
                 .validate(new StreamSource(answer.xmlPath().toFile()));
     }
 
+    // Der ursprüngliche Absender verweist auf Rolle 1, die es hier nicht gibt; die Nummer bleibt deshalb frei.
     @Test
     void messageWithoutProceedingsStillNamesTheCaseworker() throws Exception {
-        assertCaseworkerIsSender(changed("(?s)<tns:verfahrensdaten>.*?</tns:verfahrensdaten>", ""), "1");
+        assertCaseworkerIsSender(changed("(?s)<tns:verfahrensdaten>.*?</tns:verfahrensdaten>", ""), "2");
     }
 
     @Test
@@ -325,6 +326,67 @@ class EnovaEditorAnswerTest {
 
         assertCaseworkerIsSender(changed(first, "$1K-4"), null);
         assertCaseworkerIsSender(changed(first, "$11000000"), "1000001");
+    }
+
+    // Laut Schema darf der Absender auch ein Gericht mit Routing-Information sein oder auf eine Instanz verweisen.
+    @Test
+    void nothingOfTheOriginalSenderStaysInTheSender() throws Exception {
+        OpenedMessage changed = changed("(?s)(<tns:absender>\\s*)<tns:informationen>.*?</tns:informationen>", """
+                $1<tns:informationen><tns:auswahl_kommunikationspartner>
+                <tns:gericht listVersionID="3.3"><code>D2601</code></tns:gericht></tns:auswahl_kommunikationspartner>
+                <tns:routingInformationAusSafeverzeichnis>DE.Justiz.fremd</tns:routingInformationAusSafeverzeichnis>
+                <tns:auswahl_verweisGrunddaten><tns:ref.instanznummer>1</tns:ref.instanznummer>
+                </tns:auswahl_verweisGrunddaten></tns:informationen>""");
+
+        Document saved = new XmlLoader().load(editor.writeAnswer(changed, request(new DecisionChoice("011", "019")))
+                .xmlPath().toFile());
+        String sender = "//tns:absender/tns:informationen";
+
+        assertEquals(List.of(TestHome.SENDER), texts(saved, sender + "/tns:auswahl_kommunikationspartner/*"));
+        assertEquals(List.of(), texts(saved, sender + "/tns:routingInformationAusSafeverzeichnis"));
+        assertEquals(List.of(), texts(saved, sender + "//tns:ref.instanznummer"));
+        assertEquals(1, texts(saved, sender + "//tns:ref.rollennummer[not(*)]").size());
+        assertEquals(List.of("D2601"), texts(saved, "//tns:empfaenger//tns:gericht/code"));
+    }
+
+    @Test
+    void onlyTheOwnInstanceGetsTheSenderName() throws Exception {
+        String instances = "(?s)<tns:instanzdaten>.*?</tns:instanzdaten>";
+        String two = instance(1, "Landratsamt Beispielkreis") + instance(2, "LH München");
+        String names = "//tns:instanzdaten/tns:auswahl_instanzbehoerde/tns:sonstige";
+
+        // Der Name des Empfängers entscheidet; ein ausdrücklicher Verweis geht vor.
+        assertEquals(List.of("Landratsamt Beispielkreis", TestHome.SENDER), answerTexts(changed(instances, two), names));
+
+        OpenedMessage byReference = changed("(?s)(<tns:empfaenger>.*?)(</tns:informationen>.*?)" + instances,
+                "$1<tns:auswahl_verweisGrunddaten><tns:ref.instanznummer>1</tns:ref.instanznummer>"
+                        + "</tns:auswahl_verweisGrunddaten>$2" + two);
+
+        assertEquals(List.of(TestHome.SENDER, "LH München"), answerTexts(byReference, names));
+
+        OpenedMessage unknown = changed(instances, instance(1, "Stelle A") + instance(2, "Stelle B"));
+
+        assertEquals(List.of(TestHome.SENDER, "Stelle B"), answerTexts(unknown, names));
+    }
+
+    // Ein Verweis ohne Rolle darf in der Antwort nicht auf die Sachbearbeitung zeigen.
+    @Test
+    void newRoleNumberAvoidsReferencesToMissingRoles() throws Exception {
+        OpenedMessage changed = changed("(?s)(<tns:absender>.*?<tns:ref.rollennummer>\\s*<tns:ref.rollennummer>)[^<]*",
+                "$1500");
+
+        assertCaseworkerIsSender(changed, "501");
+    }
+
+    private static String instance(int number, String name) {
+        return "<tns:instanzdaten><tns:instanznummer>" + number + "</tns:instanznummer><tns:auswahl_instanzbehoerde>"
+                + "<tns:sonstige>" + name + "</tns:sonstige></tns:auswahl_instanzbehoerde></tns:instanzdaten>";
+    }
+
+    private List<String> answerTexts(OpenedMessage changed, String xpath) throws Exception {
+        SavedAnswer answer = editor.writeAnswer(changed, request(new DecisionChoice("011", "019")));
+
+        return texts(new XmlLoader().load(answer.xmlPath().toFile()), xpath);
     }
 
     @Test

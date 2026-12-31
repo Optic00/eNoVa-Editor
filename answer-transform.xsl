@@ -60,9 +60,11 @@
     <!-- ========================================================= -->
 
     <!-- Ermittelt die nächste freie Rollennummer. Laut Schema ist die Nummer freier Text; gezählt werden nur ganze Zahlen,
-         mit einer Nummer wie „K-4“ kann die neue Zahl nicht zusammenfallen. -->
+         mit einer Nummer wie „K-4“ kann die neue Zahl nicht zusammenfallen. Verweise zählen mit: Zeigt einer auf eine Rolle,
+         die im Ersuchen fehlt, darf er in der Antwort nicht plötzlich auf die Sachbearbeitung zeigen. -->
     <xsl:variable name="nextRoleNumber" as="xs:integer"
-                  select="max((//tns:verfahrensdaten/tns:beteiligung/tns:rolle/tns:rollennummer[. castable as xs:integer]/xs:integer(.), 0)) + 1"/>
+                  select="max(((//tns:verfahrensdaten/tns:beteiligung/tns:rolle/tns:rollennummer
+                              | //tns:ref.rollennummer[not(*)])[. castable as xs:integer]/xs:integer(.), 0)) + 1"/>
 
     <!-- Ermittelt die nächste freie Beteiligtennummer -->
     <xsl:variable name="nextParticipantNumber" as="xs:integer"
@@ -78,12 +80,26 @@
                       /tns:rollennummer"/>
 
 
+    <!-- Die Instanz der eigenen Behörde: die, auf die der Empfänger des Ersuchens verweist, sonst die mit dessen Namen,
+         sonst die erste. Weitere Instanzen sind andere Stationen des Vorgangs und behalten ihren Namen. -->
+    <xsl:variable name="ownInstance" as="element()?">
+        <xsl:variable name="addressee"
+                      select="/tns:nachricht.enova.entscheidung.2900003/tns:nachrichtenkopf/tns:empfaenger/tns:informationen"/>
+        <xsl:variable name="instances"
+                      select="/tns:nachricht.enova.entscheidung.2900003/tns:grunddaten/tns:verfahrensdaten/tns:instanzdaten"/>
+        <xsl:sequence select="($instances[normalize-space(tns:instanznummer) = $addressee/tns:auswahl_verweisGrunddaten/tns:ref.instanznummer/normalize-space(.)],
+                               $instances[tns:auswahl_instanzbehoerde/tns:sonstige/normalize-space(.) = $addressee/tns:auswahl_kommunikationspartner/tns:sonstige/normalize-space(.)],
+                               $instances)[1]"/>
+    </xsl:variable>
+
+
     <!-- ========================================================= -->
     <!-- externe Konfiguration                                     -->
     <!-- ========================================================= -->
 
-    <!-- Liest den Absendernamen aus der externen sender-config.xml -->
-    <xsl:variable name="senderName" select="doc('sender-config.xml')/sender/name"/>
+    <!-- Liest den Absendernamen aus der externen sender-config.xml; Umlaute zusammengesetzt, wie DIN 91379 es verlangt -->
+    <xsl:variable name="senderName"
+                  select="normalize-unicode(normalize-space(doc('sender-config.xml')/sender/name))"/>
 
     <!-- Liest die Sachbearbeiter aus der von der Anwendung verwendeten caseworkers.xml -->
     <xsl:variable name="caseworkers" select="doc($caseworkersFile)"/>
@@ -178,34 +194,20 @@
     </xsl:template>
 
 
-    <!-- Absendername: Ersetzt den vorhandenen Kommunikationspartner durch den konfigurierten Absender -->
-    <xsl:template match="tns:nachrichtenkopf/tns:absender/tns:informationen/tns:auswahl_kommunikationspartner/tns:sonstige">
-        <xsl:if test="$includeEnovaComments">
-            <xsl:comment>eNoVA: Kommunikationspartner wurde durch den Wert aus sender-config.xml ersetzt</xsl:comment>
-        </xsl:if>
+    <!-- Absender: Wird vollständig neu aufgebaut. Alles, was zum bisherigen Absender gehört (Gerichtscode, Routing-Information,
+         Verweis), würde sonst auf ihn statt auf die eigene Behörde zeigen. -->
+    <xsl:template match="tns:nachrichtenkopf/tns:absender/tns:informationen">
         <xsl:copy>
-            <xsl:value-of select="$senderName"/>
-        </xsl:copy>
-    </xsl:template>
-
-    <!-- Absender-Rollennummer: Verweist auf die neu angelegte Beteiligung des ausgewählten Sachbearbeiters -->
-    <xsl:template match="tns:nachrichtenkopf/tns:absender/tns:informationen/tns:auswahl_verweisGrunddaten/tns:ref.rollennummer">
-        <xsl:if test="$includeEnovaComments">
-            <xsl:comment>eNoVA: Rollennummer wurde durch die nächste freie Rollennummer aus den vorhandenen Verfahrensdaten ersetzt</xsl:comment>
-        </xsl:if>
-		<tns:ref.rollennummer>
-			<xsl:copy>
-				<xsl:value-of select="$nextRoleNumber"/>
-			</xsl:copy>
-		</tns:ref.rollennummer>
-    </xsl:template>
-
-    <!-- Absender ohne Verweis auf die Grunddaten (laut Schema optional): Ergänzt den Verweis auf die Sachbearbeitung -->
-    <xsl:template match="tns:nachrichtenkopf/tns:absender/tns:informationen[not(tns:auswahl_verweisGrunddaten)]">
-        <xsl:copy>
-            <xsl:apply-templates select="@* | node()"/>
             <xsl:if test="$includeEnovaComments">
-                <xsl:comment>eNoVA: Verweis auf die Beteiligung der Sachbearbeitung wurde ergänzt</xsl:comment>
+                <xsl:comment>eNoVA: Kommunikationspartner wurde durch den Wert aus sender-config.xml ersetzt</xsl:comment>
+            </xsl:if>
+            <tns:auswahl_kommunikationspartner>
+                <tns:sonstige>
+                    <xsl:value-of select="$senderName"/>
+                </tns:sonstige>
+            </tns:auswahl_kommunikationspartner>
+            <xsl:if test="$includeEnovaComments">
+                <xsl:comment>eNoVA: Der Verweis zeigt auf die ergänzte Beteiligung der Sachbearbeitung (nächste freie Rollennummer)</xsl:comment>
             </xsl:if>
             <tns:auswahl_verweisGrunddaten>
                 <tns:ref.rollennummer>
@@ -337,8 +339,8 @@
     <!-- Grunddaten                                                -->
     <!-- ========================================================= -->
 
-    <!-- Instanzbehörde: Ersetzt die bisherige Behördenbezeichnung durch den konfigurierten Absendernamen -->
-    <xsl:template match="tns:grunddaten/tns:verfahrensdaten/tns:instanzdaten/tns:auswahl_instanzbehoerde/tns:sonstige">
+    <!-- Eigene Instanzbehörde: Ersetzt die bisherige Behördenbezeichnung durch den konfigurierten Absendernamen -->
+    <xsl:template match="tns:grunddaten/tns:verfahrensdaten/tns:instanzdaten[. is $ownInstance]/tns:auswahl_instanzbehoerde/tns:sonstige">
         <xsl:if test="$includeEnovaComments">
             <xsl:comment>eNoVA: Instanzbehörde wurde durch den Wert aus sender-config.xml ersetzt</xsl:comment>
         </xsl:if>
@@ -384,10 +386,17 @@
                 </tns:beteiligtennummer>
 
                 <!-- Übernimmt die Daten des ausgewählten Sachbearbeiters -->
-                <xsl:copy-of select="$selectedCaseworker/tns:auswahl_beteiligter"/>
+                <xsl:apply-templates select="$selectedCaseworker/tns:auswahl_beteiligter" mode="contact"/>
             </tns:beteiligter>
 
         </tns:beteiligung>
+    </xsl:template>
+
+    <!-- Kontaktdaten: unverändert bis auf zerlegte Umlaute (etwa aus macOS), die zusammengesetzt werden, wie DIN 91379 es verlangt -->
+    <xsl:mode name="contact" on-no-match="shallow-copy"/>
+
+    <xsl:template match="text()" mode="contact">
+        <xsl:value-of select="normalize-unicode(.)"/>
     </xsl:template>
 
     <!-- Verfahrensdaten sind laut Schema optional; ohne sie würde die Antwort keine Sachbearbeitung nennen -->
