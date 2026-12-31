@@ -18,10 +18,12 @@ import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.SchemaFactory;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -301,6 +303,212 @@ class EnovaEditorAnswerTest {
                 .newSchema(Path.of(System.getenv("XJUSTIZ_SCHEMA")).toFile())
                 .newValidator()
                 .validate(new StreamSource(answer.xmlPath().toFile()));
+    }
+
+    // Der ursprüngliche Absender verweist auf Rolle 1, die es hier nicht gibt; die Nummer bleibt deshalb frei.
+    @Test
+    void messageWithoutProceedingsStillNamesTheCaseworker() throws Exception {
+        assertCaseworkerIsSender(changed("(?s)<tns:verfahrensdaten>.*?</tns:verfahrensdaten>", ""), "2");
+    }
+
+    @Test
+    void messageWithoutSenderReferenceStillNamesTheCaseworker() throws Exception {
+        OpenedMessage changed = changed(
+                "(?s)(<tns:absender>.*?)<tns:auswahl_verweisGrunddaten>.*?</tns:auswahl_verweisGrunddaten>", "$1");
+
+        assertCaseworkerIsSender(changed, null);
+    }
+
+    // Rollennummern sind laut Schema freier Text; auch große Zahlen müssen als ganze Zahl weitergezählt werden.
+    @Test
+    void countsRoleNumbersAsIntegersAndIgnoresOthers() throws Exception {
+        String first = "(?s)(<tns:beteiligung>.*?<tns:rollennummer>)[^<]*";
+
+        assertCaseworkerIsSender(changed(first, "$1K-4"), null);
+        assertCaseworkerIsSender(changed(first, "$11000000"), "1000001");
+    }
+
+    // Laut Schema darf der Absender auch ein Gericht mit Routing-Information sein oder auf eine Instanz verweisen.
+    @Test
+    void nothingOfTheOriginalSenderStaysInTheSender() throws Exception {
+        OpenedMessage changed = changed("(?s)(<tns:absender>\\s*)<tns:informationen>.*?</tns:informationen>", """
+                $1<tns:informationen><tns:auswahl_kommunikationspartner>
+                <tns:gericht listVersionID="3.3"><code>D2601</code></tns:gericht></tns:auswahl_kommunikationspartner>
+                <tns:routingInformationAusSafeverzeichnis>DE.Justiz.fremd</tns:routingInformationAusSafeverzeichnis>
+                <tns:auswahl_verweisGrunddaten><tns:ref.instanznummer>1</tns:ref.instanznummer>
+                </tns:auswahl_verweisGrunddaten></tns:informationen>""");
+
+        Document saved = new XmlLoader().load(editor.writeAnswer(changed, request(new DecisionChoice("011", "019")))
+                .xmlPath().toFile());
+        String sender = "//tns:absender/tns:informationen";
+
+        assertEquals(List.of(TestHome.SENDER), texts(saved, sender + "/tns:auswahl_kommunikationspartner/*"));
+        assertEquals(List.of(), texts(saved, sender + "/tns:routingInformationAusSafeverzeichnis"));
+        assertEquals(List.of(), texts(saved, sender + "//tns:ref.instanznummer"));
+        assertEquals(1, texts(saved, sender + "//tns:ref.rollennummer[not(*)]").size());
+        assertEquals(List.of("D2601"), texts(saved, "//tns:empfaenger//tns:gericht/code"));
+    }
+
+    @Test
+    void onlyTheOwnInstanceGetsTheSenderName() throws Exception {
+        String instances = "(?s)<tns:instanzdaten>.*?</tns:instanzdaten>";
+        String two = instance(1, "Landratsamt Beispielkreis") + instance(2, "LH München");
+        String names = "//tns:instanzdaten/tns:auswahl_instanzbehoerde/tns:sonstige";
+
+        // Der Name des Empfängers entscheidet; ein ausdrücklicher Verweis geht vor.
+        assertEquals(List.of("Landratsamt Beispielkreis", TestHome.SENDER), answerTexts(changed(instances, two), names));
+
+        OpenedMessage byReference = changed("(?s)(<tns:empfaenger>.*?)(</tns:informationen>.*?)" + instances,
+                "$1<tns:auswahl_verweisGrunddaten><tns:ref.instanznummer>1</tns:ref.instanznummer>"
+                        + "</tns:auswahl_verweisGrunddaten>$2" + two);
+
+        assertEquals(List.of(TestHome.SENDER, "LH München"), answerTexts(byReference, names));
+
+        OpenedMessage unknown = changed(instances, instance(1, "Stelle A") + instance(2, "Stelle B"));
+
+        assertEquals(List.of(TestHome.SENDER, "Stelle B"), answerTexts(unknown, names));
+    }
+
+    // Ein Verweis ohne Rolle darf in der Antwort nicht auf die Sachbearbeitung zeigen.
+    @Test
+    void newRoleNumberAvoidsReferencesToMissingRoles() throws Exception {
+        OpenedMessage changed = changed("(?s)(<tns:absender>.*?<tns:ref.rollennummer>\\s*<tns:ref.rollennummer>)[^<]*",
+                "$1500");
+
+        assertCaseworkerIsSender(changed, "501");
+    }
+
+    private static String instance(int number, String name) {
+        return "<tns:instanzdaten><tns:instanznummer>" + number + "</tns:instanznummer><tns:auswahl_instanzbehoerde>"
+                + "<tns:sonstige>" + name + "</tns:sonstige></tns:auswahl_instanzbehoerde></tns:instanzdaten>";
+    }
+
+    private List<String> answerTexts(OpenedMessage changed, String xpath) throws Exception {
+        SavedAnswer answer = editor.writeAnswer(changed, request(new DecisionChoice("011", "019")));
+
+        return texts(new XmlLoader().load(answer.xmlPath().toFile()), xpath);
+    }
+
+    @Test
+    void rejectsCharactersThatXJustizDoesNotAllowInTheFileNumber() throws Exception {
+        for (String fileNumber : List.of("AZ 1 \u2013 2", "AZ\u0001", "AZ \uFFFD", "AZ \uD83D\uDE00")) {
+            assertMessage("Das Aktenzeichen enthält ein Zeichen, das XJustiz nicht zulässt.", withFileNumber(fileNumber));
+        }
+
+        AppException exception = assertThrows(AppException.class,
+                () -> editor.writeAnswer(message, withFileNumber("AZ 1 \u2013 2")));
+
+        assertEquals(
+                List.of(new ErrorDetail("Zeichen", "„\u2013“ (U+2013)"), new ErrorDetail("Stelle", "6")),
+                exception.details());
+        assertOnlyTheMessageExists();
+    }
+
+    @Test
+    void rejectsSenderAndContactTextThatXJustizDoesNotAllow() throws Exception {
+        Path contacts = home.applicationDirectory().resolve("caseworkers.xml");
+        String original = Files.readString(contacts);
+
+        Files.writeString(contacts, original.replace(">7b<", ">7\u20139<"));
+        AppException exception = assertThrows(AppException.class, () -> editor.writeAnswer(message, withFileNumber("1")));
+
+        assertEquals("Die Kontaktdaten enthalten ein Zeichen, das XJustiz nicht zulässt.", exception.getMessage());
+        assertEquals(List.of(
+                new ErrorDetail("Datei", contacts.toString()),
+                new ErrorDetail("Kontakt", "Bürgermeister"),
+                new ErrorDetail("Feld", "Hausnummer"),
+                new ErrorDetail("Zeichen", "„\u2013“ (U+2013)"),
+                new ErrorDetail("Stelle", "2")), exception.details());
+
+        // Fehler in einem anderen Kontakt halten die Antwort nicht auf.
+        Files.writeString(contacts, original.replace(">Antonia<", ">Antonia 2<"));
+        editor.writeAnswer(message, withFileNumber("1"));
+        Files.delete(answerFile());
+        Files.writeString(contacts, original);
+
+        Path sender = home.applicationDirectory().resolve("sender-config.xml");
+        Files.writeString(sender, "<sender><name>Stadt Probe \u2013 Bauamt</name></sender>");
+        assertMessage("Der Name der Behörde in \"sender-config.xml\" enthält ein Zeichen, das XJustiz nicht zulässt.",
+                withFileNumber("1"));
+        assertOnlyTheMessageExists();
+    }
+
+    @Test
+    void composesDecomposedUmlautsOfSenderAndContact() throws Exception {
+        Path contacts = home.applicationDirectory().resolve("caseworkers.xml");
+        Files.writeString(contacts, Files.readString(contacts).replace(">Haltenau<", ">Mu\u0308nster<"));
+        Files.writeString(home.applicationDirectory().resolve("sender-config.xml"),
+                "<sender><name>\n  Stadt\n  Mu\u0308nster </name></sender>");
+
+        Document saved = new XmlLoader().load(editor.writeAnswer(message, withFileNumber("1")).xmlPath().toFile());
+
+        assertEquals(List.of("Stadt M\u00FCnster"), texts(saved, "//tns:absender//tns:sonstige"));
+        assertEquals(List.of("M\u00FCnster"), texts(saved, "//tns:beteiligung[last()]//tns:ort"));
+    }
+
+    private Path answerFile() throws Exception {
+        try (var files = Files.list(work)) {
+            return files.filter(file -> !file.equals(message.path())).findFirst().orElseThrow();
+        }
+    }
+
+    @Test
+    void composesDecomposedUmlautsInTheFileNumber() throws Exception {
+        SavedAnswer answer = editor.writeAnswer(message, withFileNumber("Bu\u0308ro 7"));
+
+        assertEquals(List.of("B\u00FCro 7"), texts(
+                new XmlLoader().load(answer.xmlPath().toFile()), "//tns:absender/tns:aktenzeichen"));
+    }
+
+    @Test
+    void deliveredSenderPlaceholderNeverReachesAnAnswer() throws Exception {
+        Files.copy(TestHome.REPOSITORY.resolve("sender-config.xml"),
+                home.applicationDirectory().resolve("sender-config.xml"), StandardCopyOption.REPLACE_EXISTING);
+
+        AppException exception = assertThrows(AppException.class,
+                () -> editor.writeAnswer(message, request(new DecisionChoice("011", "019"))));
+
+        assertTrue(exception.getMessage().contains("sender-config.xml"), exception.getMessage());
+        assertOnlyTheMessageExists();
+    }
+
+    private OpenedMessage changed(String pattern, String replacement) throws Exception {
+        String xml = Files.readString(message.path());
+        String changed = xml.replaceFirst(pattern, replacement);
+
+        assertNotEquals(xml, changed);
+
+        return editor.open(Files.writeString(Files.createTempFile(work, "geaendert", ".xml"), changed));
+    }
+
+    // Der Absender verweist auf eine Rolle, die es genau einmal gibt und die die Sachbearbeitung (212) ist.
+    private void assertCaseworkerIsSender(OpenedMessage changed, String expectedNumber) throws Exception {
+        SavedAnswer answer = editor.writeAnswer(changed, request(new DecisionChoice("011", "019")));
+        Document saved = new XmlLoader().load(answer.xmlPath().toFile());
+
+        List<String> references = texts(saved, "//tns:absender//tns:ref.rollennummer[not(*)]");
+        assertEquals(1, references.size());
+
+        if (expectedNumber != null) {
+            assertEquals(expectedNumber, references.getFirst());
+        }
+
+        assertEquals(List.of("212"), texts(saved, "//tns:beteiligung/tns:rolle[normalize-space(tns:rollennummer) = "
+                + "normalize-space(//tns:absender//tns:ref.rollennummer[not(*)])]/tns:rollenbezeichnung/code"));
+
+        String schema = System.getenv("XJUSTIZ_SCHEMA");
+
+        if (schema != null) {
+            SchemaFactory.newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                    .newSchema(Path.of(schema).toFile())
+                    .newValidator()
+                    .validate(new StreamSource(answer.xmlPath().toFile()));
+        }
+    }
+
+    private AnswerRequest withFileNumber(String fileNumber) {
+        return new AnswerRequest(fileNumber, "Bürgermeister",
+                home.applicationDirectory().resolve("caseworkers.xml"), List.of(new DecisionChoice("011", "019")));
     }
 
     private AnswerRequest request(DecisionChoice... decisions) {

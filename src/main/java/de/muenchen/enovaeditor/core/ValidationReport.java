@@ -31,11 +31,11 @@ public record ValidationReport(Status status, List<ValidationFinding> findings, 
     }
 
     public enum Status {
-        /** Es wurde nicht geprüft: Es ist keine Prüfung eingerichtet, oder sie war nicht möglich. */
+        /** Es ist keine Prüfung eingerichtet, oder eine war nicht möglich und die übrigen haben keinen Befund. */
         NOT_CHECKED,
         /** Alle Prüfungen sind ohne Befund durchgelaufen. */
         VALID,
-        /** Mindestens eine Prüfung hat Befunde geliefert. */
+        /** Mindestens eine Prüfung hat Befunde geliefert; eine andere kann trotzdem unmöglich gewesen sein. */
         INVALID
     }
 
@@ -50,8 +50,8 @@ public record ValidationReport(Status status, List<ValidationFinding> findings, 
     }
 
     /**
-     * Fasst Einzelergebnisse zusammen: Ist eine Prüfung nicht möglich gewesen, gilt das Ganze als ungeprüft,
-     * sonst als ungültig, sobald eine Prüfung einen Befund hat.
+     * Fasst Einzelergebnisse zusammen: Hat eine Prüfung einen Befund, ist das Ganze ungültig, auch wenn eine andere
+     * nicht möglich war; {@code problem} nennt dann den Grund. Ohne Befund gilt es in diesem Fall als ungeprüft.
      */
     public static ValidationReport of(List<Check> checks) {
         if (checks.isEmpty()) {
@@ -66,9 +66,9 @@ public record ValidationReport(Status status, List<ValidationFinding> findings, 
                 .filter(Objects::nonNull)
                 .findFirst()
                 .orElse(null);
-        Status status = problem != null
-                ? Status.NOT_CHECKED
-                : findings.isEmpty() ? Status.VALID : Status.INVALID;
+        Status status = !findings.isEmpty()
+                ? Status.INVALID
+                : problem != null ? Status.NOT_CHECKED : Status.VALID;
 
         return new ValidationReport(status, findings, problem, checks);
     }

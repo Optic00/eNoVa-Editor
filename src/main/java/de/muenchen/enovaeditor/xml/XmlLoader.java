@@ -18,6 +18,12 @@ public class XmlLoader {
 
     private static final String DOCTYPE_FEATURE = "disallow-doctype-decl";
 
+    // Eine XJustiz-Nachricht hat rund 20 Ebenen. Kopieren, Umwandeln und Schreiben arbeiten rekursiv und liefen
+    // bei tausenden Ebenen in einen Stapelüberlauf.
+    private static final int MAX_DEPTH = 200;
+    private static final String MAX_DEPTH_ATTRIBUTE = "http://www.oracle.com/xml/jaxp/properties/maxElementDepth";
+    private static final String MAX_DEPTH_ERROR = "JAXP00010006";
+
     public Document load(File file) throws AppException {
 
         try {
@@ -39,6 +45,8 @@ public class XmlLoader {
                     false
             );
 
+            factory.setAttribute(MAX_DEPTH_ATTRIBUTE, String.valueOf(MAX_DEPTH));
+
             DocumentBuilder builder = factory.newDocumentBuilder();
 
             return builder.parse(file);
@@ -52,6 +60,14 @@ public class XmlLoader {
 
         } catch (SAXException e) {
             SAXParseException parseException = findSaxParseException(e);
+
+            if (isTooDeep(parseException)) {
+                throw new AppException(
+                        "Die XML-Datei ist zu tief verschachtelt.",
+                        List.of(fileDetails(file).getFirst(), new ErrorDetail("Zulässige Ebenen", String.valueOf(MAX_DEPTH))),
+                        e
+                );
+            }
 
             String message = isDoctypeNotAllowed(parseException)
                     ? "Die XML-Datei enthält eine DOCTYPE-Deklaration. "
@@ -122,6 +138,12 @@ public class XmlLoader {
         }
 
         return null;
+    }
+
+    private static boolean isTooDeep(SAXParseException exception) {
+        return exception != null
+                && exception.getMessage() != null
+                && exception.getMessage().contains(MAX_DEPTH_ERROR);
     }
 
     private static boolean isDoctypeNotAllowed(SAXParseException exception) {

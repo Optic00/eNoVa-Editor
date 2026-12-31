@@ -206,16 +206,17 @@ class EnovaCliTest {
     }
 
     @Test
-    void checkWithPreviewWritesNothingWhenARequestIsNotConfigured() throws Exception {
+    void requestThatIsNotConfiguredCanBeOmitted() throws Exception {
         Path input = messageWithRequests("011", "999");
 
-        assertEquals(ExitCodes.FAILED, run("check", input.toString(), "--preview"));
-        assertTrue(err.contains("Request-Code: 999"), err);
-        assertEquals(List.of(input), filesInWork());
+        assertEquals(ExitCodes.OK, run("check", input.toString()));
+        assertTrue(out.contains("Mit --omit 999 weglassen."), out);
 
-        assertEquals(ExitCodes.FAILED, run("check", input.toString(), "--preview", "--json"));
-        assertTrue(out.contains("\"status\":\"failed\""), out);
-        assertEquals(List.of(input), filesInWork());
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--json"));
+        assertTrue(out.contains("\"code\":\"999\",\"label\":\"Unbekanntes Ersuchen\",\"answerable\":false"), out);
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--file-number", "AZ-81",
+                "--caseworker", "Bürgermeister", "--decision", "011=019", "--omit", "999"));
     }
 
     @Test
@@ -701,6 +702,21 @@ class EnovaCliTest {
     }
 
     @Test
+    void usageErrorsAreJsonToo() {
+        assertEquals(ExitCodes.USAGE, run("check", "--json", "--gibt-es-nicht", "datei.xml"));
+
+        assertSingleJsonObject();
+        assertTrue(out.startsWith("{\"command\":\"check\",\"status\":\"usage\",\"error\":{\"message\":"), out);
+        assertEquals("", err);
+
+        assertEquals(ExitCodes.USAGE, run("answer", "datei.xml", "--json"));
+        assertTrue(out.startsWith("{\"command\":\"answer\",\"status\":\"usage\""), out);
+
+        assertEquals(ExitCodes.USAGE, run("--json"));
+        assertTrue(out.startsWith("{\"command\":null,\"status\":\"usage\""), out);
+    }
+
+    @Test
     void answerAsJsonNamesTheWrittenFiles() throws Exception {
         Path input = TestHome.copyDemoMessage(SEVERAL_REQUESTS, work);
         Path xml = work.resolve(ANSWER_BASE + ".xml");
@@ -843,6 +859,90 @@ class EnovaCliTest {
         assertEquals(ExitCodes.FAILED, run("check", "gibt-es-nicht.xml"));
 
         assertTrue(err.contains("  Datei: " + Path.of("gibt-es-nicht.xml").toAbsolutePath()), err);
+    }
+
+    @Test
+    void aValueStartingWithAnAtSignIsNeverReadAsAFile() throws Exception {
+        Path input = messageWithRequests("011");
+        Path arguments = Files.writeString(work.resolve("7"), "--no-html");
+
+        assertEquals(ExitCodes.OK, run("answer", input.toString(), "--file-number", "@" + arguments,
+                "--caseworker", "Antonia", "--decision", "011=019", "--no-html"), err);
+
+        assertEquals(List.of("@" + arguments), new XPathReader().findNodes(
+                        new XmlLoader().load(answerFile().toFile()), "//tns:absender/tns:aktenzeichen")
+                .stream().map(Node::getTextContent).toList());
+    }
+
+    @Test
+    void unusableSchemaIsAUsageError() throws Exception {
+        Path input = messageWithRequests("011");
+        Path missing = work.resolve("fehlt.xsd");
+        Path broken = Files.writeString(work.resolve("kaputt.xsd"), "<xs:schema");
+
+        for (Path schema : List.of(missing, broken)) {
+            assertEquals(ExitCodes.USAGE, run("check", input.toString(), "--schema", schema.toString(), "--json"));
+
+            assertSingleJsonObject();
+            assertTrue(out.startsWith("{\"command\":\"check\",\"status\":\"usage\""), out);
+            assertTrue(out.contains(schema.getFileName().toString()), out);
+        }
+
+        assertEquals(ExitCodes.USAGE, run("answer", input.toString(), "--schema", missing.toString(),
+                "--file-number", "1", "--caseworker", "Antonia", "--decision", "011=019"));
+        assertTrue(err.contains("Die Schemadatei wurde nicht gefunden."), err);
+        assertEquals(List.of(input, broken), filesInWork());
+    }
+
+    @Test
+    void savedAnswerIsReportedWhenThePreviewFailsUnexpectedly() throws Exception {
+        Path input = messageWithRequests("011");
+        // So tief geklammert läuft das Auswerten in einen Stapelüberlauf.
+        Files.writeString(home.applicationDirectory().resolve("Output.htm"),
+                "{{xpath:" + "(".repeat(200_000) + "1" + ")".repeat(200_000) + "}}");
+
+        assertEquals(ExitCodes.PARTIAL, run("answer", input.toString(), "--file-number", "1",
+                "--caseworker", "Antonia", "--decision", "011=019", "--json"), out + err);
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("\"answer\":" + json(answerFile())), out);
+        assertTrue(out.contains("StackOverflowError"), out);
+    }
+
+    @Test
+    void longCodelistVersionDoesNotBreakThePreview() throws Exception {
+        Path input = messageWithRequests("011");
+        Files.writeString(input, Files.readString(input)
+                .replaceFirst("(<tns:wirtschaftsart listVersionID=\")[^\"]*", "$1" + "1.".repeat(20_000) + "1"));
+
+        assertEquals(ExitCodes.OK, run("check", input.toString(), "--preview"), err);
+    }
+
+    @Test
+    void tooDeeplyNestedMessageIsRejected() throws Exception {
+        Path input = messageWithRequests("011");
+        Files.writeString(input, Files.readString(input).replace("</tns:fachdaten>",
+                "<tns:x>".repeat(20_000) + "</tns:x>".repeat(20_000) + "</tns:fachdaten>"));
+
+        assertEquals(ExitCodes.FAILED, run("split", input.toString(), "--json"));
+
+        assertSingleJsonObject();
+        assertTrue(out.contains("Die XML-Datei ist zu tief verschachtelt."), out);
+    }
+
+    @Test
+    void anErrorOfTheRuntimeIsAnUnexpectedError() {
+        factory = () -> {
+            throw new StackOverflowError();
+        };
+
+        assertEquals(ExitCodes.UNEXPECTED, run("check", "egal.xml", "--json"));
+        assertSingleJsonObject();
+    }
+
+    private Path answerFile() throws Exception {
+        return filesInWork().stream().filter(file -> file.getFileName().toString().contains("Output"))
+                .findFirst().orElseThrow();
     }
 
     /** Die Demo-Nachricht als {@code ersuchen.xml} mit den angegebenen Ersuchen. */

@@ -44,6 +44,11 @@ public final class XsdMessageValidator implements MessageValidator {
         return schemaFile;
     }
 
+    /** Liest das Schema schon jetzt ein, damit ein falscher Pfad vor der ersten Prüfung auffällt. */
+    public void load() throws AppException {
+        schema();
+    }
+
     @Override
     public String name() {
         return "schema";
@@ -102,14 +107,14 @@ public final class XsdMessageValidator implements MessageValidator {
 
         synchronized (this) {
             if (schema == null) {
-                schema = load();
+                schema = readSchema();
             }
 
             return schema;
         }
     }
 
-    private Schema load() throws AppException {
+    private Schema readSchema() throws AppException {
 
         if (!Files.isRegularFile(schemaFile)) {
             throw new AppException(

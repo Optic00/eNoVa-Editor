@@ -26,6 +26,8 @@ public final class TestHome {
 
     public static final String TIMESTAMP = "20261206101530123";
 
+    public static final String SENDER = "Stadt Musterhausen";
+
     private static final List<String> CONFIG_FILES = List.of(
             "Input.htm",
             "Output.htm",
@@ -51,6 +53,10 @@ public final class TestHome {
             for (String file : CONFIG_FILES) {
                 Files.copy(REPOSITORY.resolve(file), application.resolve(file));
             }
+
+            // Mit dem ausgelieferten Platzhalter entsteht keine Antwort.
+            Files.writeString(application.resolve("sender-config.xml"),
+                    "<sender><name>" + SENDER + "</name></sender>");
 
             Path codelists = Files.createDirectories(application.resolve("codelists"));
 

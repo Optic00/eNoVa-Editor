@@ -129,9 +129,6 @@ final class AnswerCommand implements Callable<Integer> {
 
         OpenedMessage message = editor.open(file.toAbsolutePath().normalize());
 
-        // Scheitert wie in der Oberfläche, wenn ein Ersuchen der Nachricht nicht konfiguriert ist.
-        editor.requests(message);
-
         List<DecisionChoice> choices = parseDecisions();
         requireDecisionForEveryRequest(message, choices);
 
@@ -162,7 +159,7 @@ final class AnswerCommand implements Callable<Integer> {
         }
 
         try {
-            out.println("HTML-Ansicht: " + editor.writeAnswerPreview(answer));
+            out.println("HTML-Ansicht: " + writePreview(editor, answer));
         } catch (AppException exception) {
             cli.err().println("Die Antwort-XML wurde erfolgreich gespeichert. "
                     + "Die HTML-Ansicht konnte nicht erstellt werden.");
@@ -174,13 +171,26 @@ final class AnswerCommand implements Callable<Integer> {
         return ExitCodes.OK;
     }
 
+    // Die Antwort ist hier schon gespeichert. Kein Fehler der Ansicht darf das verdecken, auch kein unerwarteter.
+    private static Path writePreview(EnovaEditor editor, SavedAnswer answer) throws AppException {
+        try {
+            return editor.writeAnswerPreview(answer);
+        } catch (RuntimeException | StackOverflowError | OutOfMemoryError unexpected) {
+            throw new AppException(
+                    "Beim Erstellen der HTML-Ansicht ist ein unerwarteter Fehler aufgetreten.",
+                    List.of(new ErrorDetail("Ursache", unexpected.toString())),
+                    unexpected
+            );
+        }
+    }
+
     private int printJson(EnovaEditor editor, OpenedMessage message, SavedAnswer answer) {
         Path html = null;
         AppException htmlProblem = null;
 
         if (!noHtml) {
             try {
-                html = editor.writeAnswerPreview(answer);
+                html = writePreview(editor, answer);
             } catch (AppException exception) {
                 htmlProblem = exception;
 

@@ -24,6 +24,9 @@ public class GrundstueckReader {
 
     private static final String FLURSTUECKE_XPATH = ".//tns:identifikationFlurstueck";
 
+    private static final String WEG_EINHEIT_XPATH =
+            "tns:buchungsstelle/tns:auswahl_buchungsstelle/tns:wegEinheit";
+
     private static final Map<String, String> BUCHUNGSSTELLEN_ARTEN = Map.of(
             "grundstueck", "Grundstück",
             "erbbaurecht", "Erbbaurecht",
@@ -75,20 +78,30 @@ public class GrundstueckReader {
             parts.add(describeFlurstueck(flurstueck));
         }
 
-        if (parts.isEmpty()) {
+        // Alle Wohnungen eines Hauses teilen sich Anschrift und Flurstück; unterscheidbar macht sie erst die Einheit.
+        if (parts.isEmpty() || !xpathReader.findNodes(beschreibung, WEG_EINHEIT_XPATH).isEmpty()) {
             parts.add(describeBuchungsstelle(beschreibung));
         }
 
         return String.join("; ", parts);
     }
 
-    // Rechte ohne Anschrift und Flurstück (Erbbaurecht, Wohnungseigentum ...) werden über Art und lfd. Nummer benannt.
+    // Rechte ohne Anschrift und Flurstück (Erbbaurecht ...) und Wohnungseigentum werden über Art und lfd. Nummer benannt.
     private String describeBuchungsstelle(Node beschreibung) throws XPathExpressionException {
         List<String> parts = new ArrayList<>();
         String art = value(beschreibung, "local-name(tns:buchungsstelle/tns:auswahl_buchungsstelle/*)");
 
         if (!art.isEmpty()) {
             parts.add(BUCHUNGSSTELLEN_ARTEN.getOrDefault(art, art));
+        }
+
+        for (Node sondereigentum : xpathReader.findNodes(beschreibung, WEG_EINHEIT_XPATH + "/tns:sondereigentum")) {
+            String nummer = value(sondereigentum, "tns:nummer");
+            String einheit = join(" ", value(sondereigentum, "tns:bezeichnung"), nummer.isEmpty() ? "" : "Nr. " + nummer);
+
+            if (!einheit.isEmpty()) {
+                parts.add(einheit);
+            }
         }
 
         addLabeled(parts, "lfd. Nr.", value(beschreibung, "tns:buchungsstelle/tns:lfdNummer"));

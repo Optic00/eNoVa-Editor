@@ -1,5 +1,7 @@
 package de.muenchen.enovaeditor.core;
 
+import de.muenchen.enovaeditor.config.caseworker.CaseworkerConfigLoader;
+import de.muenchen.enovaeditor.config.SenderConfigLoader;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfo;
 import de.muenchen.enovaeditor.config.manufacturer.ManufacturerInfoLoader;
 import de.muenchen.enovaeditor.error.AppException;
@@ -17,6 +19,7 @@ import de.muenchen.enovaeditor.xml.ErsuchenSachentscheidungReader;
 import de.muenchen.enovaeditor.xml.FlurstueckSplitter;
 import de.muenchen.enovaeditor.xml.SchriftgutobjekteWriter;
 import de.muenchen.enovaeditor.xml.GrundstueckReader;
+import de.muenchen.enovaeditor.xml.XJustizText;
 import de.muenchen.enovaeditor.xml.XmlLoader;
 import de.muenchen.enovaeditor.xml.XmlWriter;
 import org.w3c.dom.Document;
@@ -37,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -55,6 +59,9 @@ public final class EnovaEditor {
 
     private static final Pattern UUID_PATTERN = Pattern.compile(
             "[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}");
+
+    // Rolle der Sachbearbeitung in der Antwort (GDS.Rollenbezeichnung), vergeben in answer-transform.xsl.
+    private static final String CASEWORKER_ROLE = "212";
 
     private final EditorHome home;
     private final EditorConfiguration configuration;
@@ -199,24 +206,22 @@ public final class EnovaEditor {
 
     /**
      * Ermittelt zu den Ersuchen der Nachricht Bezeichnung und wählbare Entscheidungen.
-     * Scheitert, wenn ein Ersuchen in der Konfiguration nicht vollständig hinterlegt ist.
+     * Ein Ersuchen, das die Konfiguration nicht kennt, ist nicht {@linkplain Request#isAnswerable() beantwortbar};
+     * es hält die übrigen Ersuchen der Nachricht nicht auf.
      */
     public List<Request> requests(OpenedMessage message) throws AppException {
-
-        for (String requestCode : message.requestCodes()) {
-            if (!configuration.hasDecisionMapping(requestCode)) {
-                throw EditorConfiguration.missingDecisionMapping(requestCode);
-            }
-
-            if (!configuration.hasRequestLabel(requestCode)) {
-                throw EditorConfiguration.missingRequestLabel(requestCode);
-            }
-        }
 
         List<Request> requests = new ArrayList<>();
 
         for (String requestCode : message.requestCodes()) {
-            requests.add(request(requestCode));
+            boolean hasLabel = configuration.hasRequestLabel(requestCode);
+
+            requests.add(hasLabel && configuration.hasDecisionMapping(requestCode)
+                    ? request(requestCode)
+                    : new Request(
+                            requestCode,
+                            hasLabel ? configuration.requestLabel(requestCode) : "Unbekanntes Ersuchen",
+                            List.of()));
         }
 
         return requests;
@@ -276,6 +281,11 @@ public final class EnovaEditor {
         List<DecisionAnswer> decisions = checkedDecisions(message, request);
         List<AttachedFile> attachments = checkedAttachments(request.attachments());
 
+        String fileNumber = XJustizText.requireValid(request.fileNumber(), XJustizText.Type.C,
+                "Das Aktenzeichen enthält ein Zeichen, das XJustiz nicht zulässt.");
+        new SenderConfigLoader(home.applicationDirectory()).requireConfiguredSender();
+        new CaseworkerConfigLoader().requireValidText(request.caseworkersFile(), request.caseworkerName());
+
         String messageId = messageId(request);
         OffsetDateTime createdAt = request.createdAt() != null
                 ? request.createdAt()
@@ -284,7 +294,7 @@ public final class EnovaEditor {
         ManufacturerInfo manufacturerInfo = manufacturerInfoLoader.load();
 
         AnswerParameters parameters = new AnswerParameters(
-                request.fileNumber(),
+                fileNumber,
                 messageId,
                 createdAt.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
                 manufacturerInfo,
@@ -297,6 +307,7 @@ public final class EnovaEditor {
 
         requireMessageId(answerDocument, messageId);
         requireCreatedAt(answerDocument, parameters.createdAt());
+        requireCaseworker(message.document(), answerDocument);
 
         requireUnusedFileNames(answerDocument, attachments);
 
@@ -537,11 +548,14 @@ public final class EnovaEditor {
             requireEveryRequest(message, choices);
         }
 
-        List<String> requestNotes = anyIndexed ? requestNotes(message) : List.of();
+        List<Integer> positions = positions(message, choices);
+        List<String> requestNotes = requestNotes(message);
 
         List<DecisionAnswer> decisions = new ArrayList<>();
 
-        for (DecisionChoice choice : choices) {
+        for (int i = 0; i < choices.size(); i++) {
+            DecisionChoice choice = choices.get(i);
+            Integer position = positions.get(i);
             String requestCode = choice.requestCode();
 
             if (!configuration.hasDecisionMapping(requestCode)) {
@@ -569,8 +583,8 @@ public final class EnovaEditor {
                     requestCode,
                     configuration.requestLabel(requestCode),
                     choice.decisionCode(),
-                    repeated(message, choice) ? choice.requestIndex() : null,
-                    repeated(message, choice) ? requestNotes.get(choice.requestIndex() - 1) : null,
+                    position,
+                    position == null ? null : requestNotes.get(position - 1),
                     choice.isPartial()
                             ? choice.parcels().stream()
                             .map(number -> parcels.get(number - 1).label())
@@ -690,10 +704,30 @@ public final class EnovaEditor {
     }
 
     // Nur bei einem wiederholten Ersuchen nennt der Hinweis Position und Hinweis des Ersuchens,
-    // damit sich die Antwort auf eine Nachricht ohne Wiederholung nicht ändert.
-    private static boolean repeated(OpenedMessage message, DecisionChoice choice) {
-        return choice.requestIndex() != null
-                && message.requestCodes().stream().filter(choice.requestCode()::equals).count() > 1;
+    // damit sich die Antwort auf eine Nachricht ohne Wiederholung nicht ändert (dort null).
+    // Ohne angegebene Position gilt eine Entscheidung dem ersten noch offenen Vorkommen ihres Codes.
+    private static List<Integer> positions(OpenedMessage message, List<DecisionChoice> choices) {
+        List<String> codes = message.requestCodes();
+        Set<Integer> taken = choices.stream().map(DecisionChoice::requestIndex).filter(Objects::nonNull)
+                .collect(Collectors.toCollection(HashSet::new));
+        List<Integer> positions = new ArrayList<>();
+
+        for (DecisionChoice choice : choices) {
+            Integer position = choice.requestIndex();
+
+            if (codes.stream().filter(code -> code.equals(choice.requestCode())).count() < 2) {
+                position = null;
+            } else if (position == null) {
+                position = IntStream.rangeClosed(1, codes.size()).boxed()
+                        .filter(index -> codes.get(index - 1).equals(choice.requestCode()) && taken.add(index))
+                        .findFirst()
+                        .orElse(null);
+            }
+
+            positions.add(position);
+        }
+
+        return positions;
     }
 
     private static AnswerRejectedException missingAnswer(int index, String requestCode) {
@@ -807,6 +841,26 @@ public final class EnovaEditor {
                 );
             }
         }
+    }
+
+    // Ohne die Sachbearbeitung wäre die Antwort schemagültig, aber niemandem zugeordnet.
+    private static void requireCaseworker(Document message, Document answer) throws AppException {
+        if (caseworkerRoles(answer) <= caseworkerRoles(message)) {
+            throw new AppException("Die Sachbearbeitung konnte nicht in die Antwort übernommen werden.", List.of());
+        }
+    }
+
+    private static int caseworkerRoles(Document document) {
+        var roles = document.getElementsByTagNameNS("http://www.xjustiz.de", "rollenbezeichnung");
+        int count = 0;
+
+        for (int i = 0; i < roles.getLength(); i++) {
+            if (CASEWORKER_ROLE.equals(roles.item(i).getTextContent().strip())) {
+                count++;
+            }
+        }
+
+        return count;
     }
 
     // Wie die Nachrichten-ID muss auch der gemeldete Erstellungszeitpunkt in der Antwort stehen.

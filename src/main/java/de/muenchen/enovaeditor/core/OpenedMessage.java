@@ -34,4 +34,9 @@ public record OpenedMessage(
     public boolean canBeSplit() {
         return flurstueckCount > 1;
     }
+
+    /** Dieselbe Nachricht mit eigenem Dokument für einen anderen Thread: Ein DOM ist auch beim Lesen nicht threadsicher. */
+    public OpenedMessage copy() {
+        return new OpenedMessage(path, (Document) document.cloneNode(true), flurstueckCount, requestCodes, validation);
+    }
 }

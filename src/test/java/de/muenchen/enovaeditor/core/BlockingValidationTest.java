@@ -88,8 +88,8 @@ class BlockingValidationTest {
                 report.checks().stream().map(ValidationReport.Check::name).toList());
         assertEquals(List.of(Status.VALID, Status.INVALID, Status.NOT_CHECKED),
                 report.checks().stream().map(ValidationReport.Check::status).toList());
-        // Eine nicht mögliche Prüfung lässt das Ganze ungeprüft, verdeckt aber die anderen Befunde nicht.
-        assertEquals(Status.NOT_CHECKED, report.status());
+        // Ein Befund macht die Nachricht ungültig, auch wenn eine andere Prüfung nicht möglich war.
+        assertEquals(Status.INVALID, report.status());
         assertEquals(List.of(new ValidationFinding("Rollennummer doppelt")), report.findings());
         assertEquals(problem, report.problem());
     }

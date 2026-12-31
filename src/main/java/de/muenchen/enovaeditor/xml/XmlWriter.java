@@ -5,8 +5,14 @@ import de.muenchen.enovaeditor.config.output.OutputConfigLoader;
 import de.muenchen.enovaeditor.error.AppException;
 import de.muenchen.enovaeditor.error.ErrorDetail;
 import org.w3c.dom.Document;
+import org.w3c.dom.Element;
+import org.w3c.dom.Node;
+import org.xml.sax.SAXException;
+import org.xml.sax.helpers.DefaultHandler;
 
 import javax.xml.XMLConstants;
+import javax.xml.parsers.ParserConfigurationException;
+import javax.xml.parsers.SAXParserFactory;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.SourceLocator;
 import javax.xml.transform.Transformer;
@@ -15,6 +21,7 @@ import javax.xml.transform.TransformerException;
 import javax.xml.transform.TransformerFactory;
 import javax.xml.transform.dom.DOMSource;
 import javax.xml.transform.stream.StreamResult;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringWriter;
@@ -35,6 +42,10 @@ import java.util.HexFormat;
 import java.util.List;
 
 public class XmlWriter {
+
+    // Steht beim Schreiben ohne Zeilenumbrüche für einen Umbruch, der zum Inhalt gehört. Das Zeichen ist in
+    // XJustiz nicht zulässig (Unicode-Bereich zur privaten Verwendung) und kommt in einer Nachricht nicht vor.
+    private static final String TEXT_LINE_BREAK = "\uF8FE";
 
     private final OutputConfigLoader outputConfigLoader;
 
@@ -65,9 +76,11 @@ public class XmlWriter {
 
         Path targetPath = targetFile.toPath();
 
-        Transformer transformer = createTransformer(targetPath);
+        Transformer transformer = createTransformer(targetPath, lineEnding);
 
         byte[] bytes = serialize(document, transformer, lineEnding, targetPath).getBytes(StandardCharsets.UTF_8);
+        requireWellFormed(bytes, targetPath);
+
         String sha256 = sha256(bytes);
 
         try {
@@ -107,7 +120,7 @@ public class XmlWriter {
         }
     }
 
-    private Transformer createTransformer(Path targetPath) throws AppException {
+    private Transformer createTransformer(Path targetPath, LineEnding lineEnding) throws AppException {
         try {
             TransformerFactory factory = TransformerFactory.newInstance();
 
@@ -119,7 +132,7 @@ public class XmlWriter {
 
             transformer.setOutputProperty(OutputKeys.ENCODING, "UTF-8");
 
-            transformer.setOutputProperty(OutputKeys.INDENT, "yes");
+            transformer.setOutputProperty(OutputKeys.INDENT, lineEnding == LineEnding.NONE ? "no" : "yes");
 
             return transformer;
 
@@ -140,8 +153,10 @@ public class XmlWriter {
     ) throws AppException {
         StringWriter writer = new StringWriter();
 
+        Document source = lineEnding == LineEnding.NONE ? withoutLayout(document) : document;
+
         try {
-            transformer.transform(new DOMSource(document), new StreamResult(writer));
+            transformer.transform(new DOMSource(source), new StreamResult(writer));
 
         } catch (TransformerException e) {
             throw new AppException(
@@ -216,7 +231,74 @@ public class XmlWriter {
 
         String normalized = xml.replace("\r\n", "\n").replace("\r", "\n");
 
-        return normalized.replace("\n", lineEnding.value());
+        String result = normalized.replace("\n", lineEnding.value());
+
+        return lineEnding == LineEnding.NONE
+                ? result.replace(TEXT_LINE_BREAK, "&#10;")
+                : result;
+    }
+
+    // Ohne Zeilenumbrüche entfällt nur die Einrückung zwischen Elementen. Umbrüche im Text gehören zum Inhalt
+    // und werden als Zeichenreferenz geschrieben, sonst würden Wörter verschmelzen.
+    private static Document withoutLayout(Document document) {
+        Document copy = (Document) document.cloneNode(true);
+        removeLayout(copy);
+        return copy;
+    }
+
+    private static void removeLayout(Node parent) {
+        boolean hasElements = false;
+
+        for (Node child = parent.getFirstChild(); child != null; child = child.getNextSibling()) {
+            hasElements |= child instanceof Element;
+        }
+
+        Node next;
+
+        for (Node child = parent.getFirstChild(); child != null; child = next) {
+            next = child.getNextSibling();
+
+            switch (child.getNodeType()) {
+                case Node.TEXT_NODE, Node.CDATA_SECTION_NODE -> {
+                    if (hasElements && child.getNodeValue().isBlank()) {
+                        parent.removeChild(child);
+                    } else {
+                        // Auch CDATA wird zu Text: Darin wäre die Zeichenreferenz selbst Inhalt.
+                        parent.replaceChild(child.getOwnerDocument().createTextNode(
+                                child.getNodeValue().replace("\n", TEXT_LINE_BREAK)), child);
+                    }
+                }
+                case Node.COMMENT_NODE, Node.PROCESSING_INSTRUCTION_NODE ->
+                        child.setNodeValue(child.getNodeValue().replace('\n', ' '));
+                default -> removeLayout(child);
+            }
+        }
+    }
+
+    // Prüft die Bytes, die gleich in der Datei stehen. Ein Zeichen, das XML nicht kennt, fällt erst hier auf.
+    private void requireWellFormed(byte[] bytes, Path targetPath) throws AppException {
+        try {
+            SAXParserFactory factory = SAXParserFactory.newInstance();
+            factory.setNamespaceAware(true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.newSAXParser().parse(new ByteArrayInputStream(bytes), new DefaultHandler());
+
+        } catch (SAXException e) {
+            throw new AppException(
+                    "Die XML-Datei wurde nicht gespeichert, weil ihr Inhalt kein gültiges XML ergibt.",
+                    List.of(
+                            new ErrorDetail("Zieldatei", targetPath.toString()),
+                            new ErrorDetail("Parser-Hinweis", String.valueOf(e.getMessage()))
+                    ),
+                    e
+            );
+        } catch (ParserConfigurationException | IOException e) {
+            throw new AppException(
+                    "Die XML-Ausgabe konnte vor dem Speichern nicht geprüft werden.",
+                    List.of(new ErrorDetail("Zieldatei", targetPath.toString())),
+                    e
+            );
+        }
     }
 
     private static String sha256(byte[] bytes) {

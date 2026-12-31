@@ -17,37 +17,6 @@ public class GenericodeReader {
 
     private final XmlLoader xmlLoader = new XmlLoader();
 
-    public String resolve(Path file, CodelistDefinition definition, String keyValue)
-            throws AppException {
-
-        Path readableFile = ApplicationFileUtil.requireReadableFile(file);
-
-        Document document = xmlLoader.load(readableFile.toFile());
-
-        NodeList rows = document.getElementsByTagName(definition.rowElement());
-
-        for (int i = 0; i < rows.getLength(); i++) {
-
-            Element row = (Element) rows.item(i);
-
-            String currentKey = findValue(row, definition.keyColumn(), definition);
-
-            if (keyValue.equals(currentKey)) {
-
-                return getRequiredValue(readableFile, row, definition.valueColumn(), definition);
-            }
-        }
-
-        throw new AppException(
-                "Der Wert \"" + keyValue + "\" wurde in der Codelist-Datei \""
-                        + readableFile.getFileName() + "\" nicht gefunden.",
-                List.of(
-                        new ErrorDetail("Datei", readableFile.toString()),
-                        new ErrorDetail("Codelist-Schlüssel", keyValue)
-                )
-        );
-    }
-
     public List<CodelistEntry> readAll(Path file, CodelistDefinition definition)
             throws AppException {
 
