@@ -909,7 +909,7 @@ public class MainController {
 
             try {
                 htmlPath = html.write();
-            } catch (Exception exception) {
+            } catch (Exception | StackOverflowError | OutOfMemoryError exception) {
                 showWarningLater(failureTitle, failureHint, exception, context);
                 return;
             }
@@ -925,7 +925,7 @@ public class MainController {
         });
     }
 
-    private static void showWarningLater(String title, String hint, Exception exception, List<ErrorDetail> details) {
+    private static void showWarningLater(String title, String hint, Throwable exception, List<ErrorDetail> details) {
         Platform.runLater(() -> ProblemDialog.show(Alert.AlertType.WARNING, title, hint, exception, details));
     }
 }

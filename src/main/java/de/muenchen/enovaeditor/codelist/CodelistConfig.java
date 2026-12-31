@@ -20,8 +20,11 @@ import java.util.regex.Pattern;
 public class CodelistConfig {
     private static final String CONFIG_FILE = "codelists.properties";
 
-    private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z]+(\\.[0-9A-Za-z]+)*");
-    private static final Pattern VERSIONED_FILE = Pattern.compile("(?<name>.+)-" + VERSION.pattern() + "\\.xml");
+    // Die Version stammt aus der Nachricht und kann beliebig lang sein; ohne die Grenze und die possessiven
+    // Quantoren (++) läuft der Ausdruck bei sehr langen Angaben in einen Stapelüberlauf.
+    private static final int LONGEST_VERSION = 50;
+    private static final Pattern VERSION = Pattern.compile("[0-9A-Za-z]++(?:\\.[0-9A-Za-z]++)*+");
+    private static final Pattern VERSIONED_FILE = Pattern.compile("(?<name>.+)-[0-9A-Za-z]+(\\.[0-9A-Za-z]+)*\\.xml");
 
     private final Properties properties = new Properties();
     private final Path configFile;
@@ -74,7 +77,7 @@ public class CodelistConfig {
         Matcher configured = VERSIONED_FILE.matcher(definition.file());
 
         // Die Version stammt aus der Nachricht und darf nie auf eine Datei außerhalb des Ordners führen.
-        if (!VERSION.matcher(version).matches() || !configured.matches()) {
+        if (version.length() > LONGEST_VERSION || !VERSION.matcher(version).matches() || !configured.matches()) {
             return Optional.empty();
         }
 

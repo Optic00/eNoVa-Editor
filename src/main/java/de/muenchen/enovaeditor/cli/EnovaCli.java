@@ -110,6 +110,9 @@ public final class EnovaCli implements Runnable {
         CommandLine commandLine = new CommandLine(cli)
                 .setOut(out)
                 .setErr(err)
+                // Ein Wert wie das Aktenzeichen „@7“ ist ein Text und nie der Name einer Datei mit weiteren Angaben.
+                .setExpandAtFiles(false)
+                .setExecutionStrategy(EnovaCli::runLast)
                 .setExecutionExceptionHandler((exception, failedCommand, parseResult) -> {
                     if (cli.json) {
                         out.println(Json.write(JsonResults.failure(failedCommand.getCommandName(), exception)));
@@ -158,6 +161,17 @@ public final class EnovaCli implements Runnable {
         return exitCode;
     }
 
+    // picocli meldet nur Exceptions an die Fehlerbehandlung. Ein Error soll genauso als unerwarteter Fehler enden,
+    // mit --json als JSON-Objekt, statt als Stacktrace mit dem Rückgabewert für „nichts gespeichert“.
+    private static int runLast(CommandLine.ParseResult parseResult) {
+        try {
+            return new CommandLine.RunLast().execute(parseResult);
+        } catch (StackOverflowError | OutOfMemoryError error) {
+            throw new CommandLine.ExecutionException(
+                    parseResult.asCommandLineList().getLast(), error.toString(), error);
+        }
+    }
+
     private static boolean requestsJson(String[] arguments) {
         for (String argument : arguments) {
             if (argument.equals("--")) {
@@ -192,7 +206,7 @@ public final class EnovaCli implements Runnable {
         List<MessageValidator> validators = new ArrayList<>(editor.validators());
 
         if (schema != null) {
-            validators.add(new XsdMessageValidator(schema.toAbsolutePath().normalize()));
+            validators.add(schemaValidator());
         }
 
         if (profile) {
@@ -208,6 +222,26 @@ public final class EnovaCli implements Runnable {
         }
 
         return strict ? editor.withValidationPolicy(ValidationPolicy.BLOCKING) : editor;
+    }
+
+    // Ein falscher Pfad ist ein fehlerhafter Aufruf. Als „nicht geprüft“ ginge er im Ergebnis unter.
+    private XsdMessageValidator schemaValidator() {
+        XsdMessageValidator validator = new XsdMessageValidator(schema.toAbsolutePath().normalize());
+
+        try {
+            validator.load();
+        } catch (AppException exception) {
+            CommandLine.ParseResult command = spec.commandLine().getParseResult();
+
+            throw new CommandLine.ParameterException(
+                    command.asCommandLineList().getLast(),
+                    "--schema: " + exception.getMessage() + " (" + validator.schemaFile() + ")"
+                            + (exception.getCause() == null ? "" : " " + exception.getCause().getMessage()),
+                    exception
+            );
+        }
+
+        return validator;
     }
 
     PrintWriter out() {
